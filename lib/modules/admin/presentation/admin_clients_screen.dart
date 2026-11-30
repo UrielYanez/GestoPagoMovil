@@ -6,6 +6,7 @@ import '../../../core/theme/gp_colors.dart';
 import '../../../core/theme/gp_theme.dart';
 import '../../../core/validation/validators.dart';
 import '../../../shared/models/api_models.dart';
+import '../../../shared/utils/formatters.dart';
 import '../../../shared/widgets/gp_alert.dart';
 import '../../../shared/widgets/gp_badge.dart';
 import '../../../shared/widgets/gp_button.dart';
@@ -25,11 +26,19 @@ class AdminClientsScreen extends StatefulWidget {
 }
 
 class _AdminClientsScreenState extends State<AdminClientsScreen> {
+  final _nombreFilterCtrl = TextEditingController();
+  final _apellidoFilterCtrl = TextEditingController();
   final _correoFilterCtrl = TextEditingController();
   final _curpFilterCtrl = TextEditingController();
+  final _rfcFilterCtrl = TextEditingController();
+  final _cuentaFilterCtrl = TextEditingController();
+  String _activoFiltro = 'TODOS';
+  bool _showFilters = false;
+
   List<ClienteModel> _clients = [];
   int _page = 0;
   int _totalPages = 0;
+  int _totalElements = 0;
   bool _loading = true;
   String? _errorMsg;
 
@@ -41,8 +50,12 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
 
   @override
   void dispose() {
+    _nombreFilterCtrl.dispose();
+    _apellidoFilterCtrl.dispose();
     _correoFilterCtrl.dispose();
     _curpFilterCtrl.dispose();
+    _rfcFilterCtrl.dispose();
+    _cuentaFilterCtrl.dispose();
     super.dispose();
   }
 
@@ -53,8 +66,13 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
     });
     try {
       final res = await context.read<AdminApi>().searchClients(
+            nombre: _nombreFilterCtrl.text,
+            apellidoPaterno: _apellidoFilterCtrl.text,
             correo: _correoFilterCtrl.text,
             curp: _curpFilterCtrl.text,
+            rfc: _rfcFilterCtrl.text,
+            numeroCuenta: _cuentaFilterCtrl.text,
+            activo: _activoFiltro == 'TODOS' ? null : _activoFiltro == 'TRUE',
             page: page,
             size: 12,
           );
@@ -63,6 +81,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
         _clients = res.contenido;
         _page = res.paginaActual;
         _totalPages = res.totalPaginas;
+        _totalElements = res.totalElementos;
       });
     } catch (e) {
       if (!mounted) return;
@@ -71,6 +90,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
         setState(() {
           _clients = [];
           _totalPages = 0;
+          _totalElements = 0;
         });
       } else {
         setState(() {
@@ -89,7 +109,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
       context: context,
       title: 'Desactivar cliente',
       description:
-          'Se desactivará la cuenta operativa de $fullName (${client.correoElectronico}). Podrá reactivarse posteriormente verificando su identidad.',
+          'Se desactivará la cuenta operativa de $fullName (${client.correoElectronico}). Podrá reactivarse posteriormente.',
       confirmLabel: 'Desactivar',
       isDanger: true,
     );
@@ -108,6 +128,44 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
         );
       }
     }
+  }
+
+  Future<void> _reactivateClient(ClienteModel client) async {
+    final fullName = '${client.nombre} ${client.apellidoPaterno}'.trim();
+    final confirmed = await showGpConfirmDialog(
+      context: context,
+      title: 'Reactivar cliente',
+      description:
+          'Se reactivará el expediente de $fullName (${client.correoElectronico}), su acceso y su cuenta principal.',
+      confirmLabel: 'Reactivar',
+    );
+    if (!confirmed || !mounted) return;
+    try {
+      await context.read<AdminApi>().reactivateClient(client.id);
+      if (!mounted) return;
+      GpToast.success(context, 'Cliente reactivado');
+      await _load(_page);
+    } catch (e) {
+      if (mounted) {
+        GpToast.danger(
+          context,
+          'No se pudo reactivar',
+          detail: extractApiError(e).message,
+        );
+      }
+    }
+  }
+
+  Future<void> _openDetailSheet(ClienteModel client) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => _ClientDetailSheet(
+        client: client,
+        onAccountCreated: () => _load(_page),
+      ),
+    );
   }
 
   Future<void> _openEditModal(ClienteModel client) async {
@@ -135,19 +193,27 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Administración de Clientes',
+                  'Administración de Clientes ($_totalElements)',
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: 19,
                     fontWeight: FontWeight.w800,
                     color: context.gpForeground,
                   ),
                 ),
               ),
+              IconButton(
+                tooltip: 'Filtros avanzados',
+                icon: Icon(
+                  LucideIcons.slidersHorizontal,
+                  color: _showFilters ? GpColors.accent : context.gpMuted,
+                ),
+                onPressed: () => setState(() => _showFilters = !_showFilters),
+              ),
             ],
           ),
           const SizedBox(height: 4),
           Text(
-            'Consulta, edita datos o desactiva expedientes de clientes registrados.',
+            'Consulta ficha detallada, abre cuentas, edita datos, desactiva o reactiva clientes.',
             style: TextStyle(fontSize: 13, color: context.gpMuted),
           ),
           const SizedBox(height: 12),
@@ -163,16 +229,80 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                   ),
                   onSubmitted: (_) => _load(0),
                 ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: _curpFilterCtrl,
-                  textCapitalization: TextCapitalization.characters,
-                  decoration: const InputDecoration(
-                    labelText: 'Filtrar por CURP',
-                    hintText: '18 caracteres',
+                if (_showFilters) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _nombreFilterCtrl,
+                          decoration:
+                              const InputDecoration(labelText: 'Nombre'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _apellidoFilterCtrl,
+                          decoration: const InputDecoration(
+                              labelText: 'Apellido pat.'),
+                        ),
+                      ),
+                    ],
                   ),
-                  onSubmitted: (_) => _load(0),
-                ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _curpFilterCtrl,
+                          textCapitalization: TextCapitalization.characters,
+                          decoration: const InputDecoration(labelText: 'CURP'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _rfcFilterCtrl,
+                          textCapitalization: TextCapitalization.characters,
+                          decoration: const InputDecoration(labelText: 'RFC'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _cuentaFilterCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration:
+                              const InputDecoration(labelText: 'No. cuenta'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _activoFiltro,
+                          decoration:
+                              const InputDecoration(labelText: 'Estado'),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'TODOS', child: Text('Todos')),
+                            DropdownMenuItem(
+                                value: 'TRUE', child: Text('Activos')),
+                            DropdownMenuItem(
+                                value: 'FALSE', child: Text('Inactivos')),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) setState(() => _activoFiltro = v);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -190,8 +320,13 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                       variant: GpButtonVariant.outline,
                       compact: true,
                       onPressed: () {
+                        _nombreFilterCtrl.clear();
+                        _apellidoFilterCtrl.clear();
                         _correoFilterCtrl.clear();
                         _curpFilterCtrl.clear();
+                        _rfcFilterCtrl.clear();
+                        _cuentaFilterCtrl.clear();
+                        setState(() => _activoFiltro = 'TODOS');
                         _load(0);
                       },
                     ),
@@ -246,7 +381,7 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                '${c.correoElectronico} · ID ${c.id}',
+                                '${c.correoElectronico} · ID ${c.id} · ${c.cuentas.length} cuenta(s)',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: context.gpMuted,
@@ -274,29 +409,39 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
                       style: TextStyle(fontSize: 12, color: context.gpMuted),
                     ),
                     const SizedBox(height: 12),
-                    Row(
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
-                        Expanded(
-                          child: GpButton(
-                            label: 'Editar',
-                            variant: GpButtonVariant.outline,
-                            compact: true,
-                            icon: LucideIcons.pencil,
-                            onPressed: () => _openEditModal(c),
-                          ),
+                        GpButton(
+                          label: 'Ficha / Cuentas',
+                          variant: GpButtonVariant.outline,
+                          compact: true,
+                          icon: LucideIcons.eye,
+                          onPressed: () => _openDetailSheet(c),
                         ),
-                        if (c.activo) ...[
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: GpButton(
-                              label: 'Desactivar',
-                              variant: GpButtonVariant.danger,
-                              compact: true,
-                              icon: LucideIcons.shieldOff,
-                              onPressed: () => _deactivateClient(c),
-                            ),
+                        GpButton(
+                          label: 'Editar',
+                          variant: GpButtonVariant.outline,
+                          compact: true,
+                          icon: LucideIcons.pencil,
+                          onPressed: () => _openEditModal(c),
+                        ),
+                        if (c.activo)
+                          GpButton(
+                            label: 'Desactivar',
+                            variant: GpButtonVariant.danger,
+                            compact: true,
+                            icon: LucideIcons.shieldOff,
+                            onPressed: () => _deactivateClient(c),
+                          )
+                        else
+                          GpButton(
+                            label: 'Reactivar',
+                            compact: true,
+                            icon: LucideIcons.rotateCcw,
+                            onPressed: () => _reactivateClient(c),
                           ),
-                        ],
                       ],
                     ),
                   ],
@@ -332,6 +477,164 @@ class _AdminClientsScreenState extends State<AdminClientsScreen> {
           onPressed: _page + 1 < _totalPages ? () => _load(_page + 1) : null,
         ),
       ],
+    );
+  }
+}
+
+class _ClientDetailSheet extends StatefulWidget {
+  final ClienteModel client;
+  final VoidCallback onAccountCreated;
+  const _ClientDetailSheet({
+    required this.client,
+    required this.onAccountCreated,
+  });
+
+  @override
+  State<_ClientDetailSheet> createState() => _ClientDetailSheetState();
+}
+
+class _ClientDetailSheetState extends State<_ClientDetailSheet> {
+  bool _creatingAcc = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.client;
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.78,
+      minChildSize: 0.5,
+      maxChildSize: 0.94,
+      builder: (context, controller) => ListView(
+        controller: controller,
+        padding: const EdgeInsets.fromLTRB(18, 16, 18, 24),
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Expanded(
+                child: Text(
+                  'Cliente #${c.id}: ${c.nombre} ${c.apellidoPaterno}',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: context.gpForeground,
+                  ),
+                ),
+              ),
+              GpStatusBadge(status: c.activo ? 'ACTIVO' : 'INACTIVO'),
+            ],
+          ),
+          const SizedBox(height: 12),
+          GpCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Correo: ${c.correoElectronico}\nMóvil: ${c.telefonoMovil}${c.telefonoAlternativo?.isNotEmpty == true ? ' · Alt: ${c.telefonoAlternativo}' : ''}',
+                  style: TextStyle(fontSize: 12.5, color: context.gpForeground),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'CURP: ${c.curp}\nRFC: ${c.rfc} · Nac: ${c.fechaNacimiento}',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontFamily: 'monospace',
+                    color: context.gpMuted,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Laboral: ${c.ocupacion} en ${c.empresa} (${GpFormatters.currency(c.ingresoMensual)}/mes)',
+                  style: TextStyle(fontSize: 12.5, color: context.gpMuted),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Domicilio: ${c.calle} #${c.numeroExterior}${c.numeroInterior?.isNotEmpty == true ? ' Int. ${c.numeroInterior}' : ''}, Col. ${c.colonia}, CP ${c.codigoPostal}, ${c.municipio}, ${c.estado}.',
+                  style: TextStyle(fontSize: 12.5, color: context.gpMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Cuentas (${c.cuentas.length})',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: context.gpForeground,
+                ),
+              ),
+              if (c.activo)
+                GpButton(
+                  label: 'Abrir cuenta',
+                  compact: true,
+                  icon: LucideIcons.plus,
+                  isLoading: _creatingAcc,
+                  onPressed: () async {
+                    setState(() => _creatingAcc = true);
+                    try {
+                      final acc = await context
+                          .read<AdminApi>()
+                          .createAccountForClient(c.id);
+                      if (!context.mounted) return;
+                      GpToast.success(context, 'Cuenta creada',
+                          detail: acc.numeroCuenta);
+                      widget.onAccountCreated();
+                      Navigator.of(context).pop();
+                    } catch (e) {
+                      if (context.mounted) {
+                        GpToast.danger(context, 'Error al crear cuenta',
+                            detail: extractApiError(e).message);
+                      }
+                    } finally {
+                      if (mounted) setState(() => _creatingAcc = false);
+                    }
+                  },
+                ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (c.cuentas.isEmpty)
+            Text(
+              'Este cliente aún no tiene cuentas bancarias.',
+              style: TextStyle(fontSize: 12.5, color: context.gpMuted),
+            )
+          else
+            for (final acc in c.cuentas) ...[
+              GpCard(
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          acc.numeroCuenta,
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          GpFormatters.currency(acc.saldo),
+                          style: const TextStyle(
+                            fontSize: 15,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                    GpStatusBadge(status: acc.estatus),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+        ],
+      ),
     );
   }
 }
@@ -594,7 +897,8 @@ class _EditClientSheetState extends State<_EditClientSheet> {
             const SizedBox(height: 10),
             TextField(
               controller: _ingresoCtrl,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
               inputFormatters: [ThousandsCommaInputFormatter()],
               decoration: InputDecoration(
                 labelText: 'Ingreso mensual (MXN) *',
@@ -637,7 +941,8 @@ class _EditClientSheetState extends State<_EditClientSheet> {
                   child: GpButton(
                     label: 'Cancelar',
                     variant: GpButtonVariant.outline,
-                    onPressed: _saving ? null : () => Navigator.of(context).pop(false),
+                    onPressed:
+                        _saving ? null : () => Navigator.of(context).pop(false),
                   ),
                 ),
                 const SizedBox(width: 10),

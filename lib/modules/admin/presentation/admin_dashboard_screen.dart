@@ -54,6 +54,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     }
 
     final r = _resumen;
+    final pctExito = (r != null && r.totalTransacciones > 0)
+        ? (r.transaccionesExitosas / r.totalTransacciones).clamp(0.0, 1.0)
+        : 0.0;
+
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(
@@ -73,11 +77,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   ),
                 ),
               ),
+              IconButton(
+                tooltip: 'Actualizar métricas',
+                icon: const Icon(LucideIcons.refreshCw, size: 18),
+                onPressed: _load,
+              ),
             ],
           ),
           const SizedBox(height: 4),
           Text(
-            'Supervisión global de usuarios, clientes, cuentas bancarias, productos y auditoría de pagos.',
+            'Supervisión en tiempo real de sesiones, usuarios, clientes, cuentas, depósitos, catálogo y transacciones.',
             style: TextStyle(fontSize: 13, color: context.gpMuted),
           ),
           const SizedBox(height: 14),
@@ -86,13 +95,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             runSpacing: 8,
             children: [
               GpButton(
-                label: 'Gestionar usuarios / admins',
+                label: 'Usuarios / Admins',
                 compact: true,
                 icon: LucideIcons.userCog,
                 onPressed: () => context.go('/admin/usuarios'),
               ),
               GpButton(
-                label: 'Catálogo productos',
+                label: 'Productos',
                 variant: GpButtonVariant.outline,
                 compact: true,
                 icon: LucideIcons.package,
@@ -110,7 +119,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               const GpAlert(
                 title: 'Catálogo de productos sin respuesta',
                 message:
-                    'Las métricas de cuentas y transacciones están al día; el conteo de productos aparecerá cuando se restablezca la conexión con el catálogo.',
+                    'Las métricas de cuentas y transacciones están al día; el conteo de productos aparecerá cuando se restablezca la conexión con MongoDB.',
                 type: GpAlertType.warning,
               ),
             ],
@@ -142,7 +151,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${r.totalCuentas} cuentas registradas',
+                    '${r.totalCuentas} cuentas · Activas: ${r.cuentasActivas} · Bloq: ${r.cuentasBloqueadas} · Inact: ${r.cuentasInactivas}',
                     style: const TextStyle(
                       fontSize: 12,
                       color: GpColors.darkMuted,
@@ -159,7 +168,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                     context,
                     title: 'Clientes',
                     value: '${r.totalClientes}',
-                    subtitle: 'Activos: ${r.clientesActivos}',
+                    subtitle:
+                        'Activos: ${r.clientesActivos} · Inact: ${r.clientesInactivos}',
                     icon: LucideIcons.userCheck,
                     onTap: () => context.go('/admin/clientes'),
                   ),
@@ -168,9 +178,10 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 Expanded(
                   child: _kpiCard(
                     context,
-                    title: 'Usuarios y Admins',
+                    title: 'Usuarios y Sesiones',
                     value: '${r.totalUsuarios}',
-                    subtitle: 'Admins: ${r.totalAdmins}',
+                    subtitle:
+                        'Admins: ${r.totalAdmins} · Bloq: ${r.usuariosBloqueados} · En vivo: ${r.sesionesActivas}',
                     icon: LucideIcons.users,
                     onTap: () => context.go('/admin/usuarios'),
                   ),
@@ -178,14 +189,55 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ],
             ),
             const SizedBox(height: 10),
-            _kpiCard(
-              context,
-              title: 'Transacciones totales',
-              value: '${r.totalTransacciones}',
-              subtitle:
-                  'Exitosas: ${r.transaccionesExitosas} · Rechazadas: ${r.transaccionesRechazadas} · Pendientes: ${r.transaccionesPendientes}',
-              icon: LucideIcons.receiptText,
+            InkWell(
               onTap: () => context.go('/admin/transacciones'),
+              borderRadius: BorderRadius.circular(16),
+              child: GpCard(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'TRANSACCIONES Y VOLUMEN EXITOSO',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: context.gpMuted,
+                          ),
+                        ),
+                        const Icon(LucideIcons.receiptText,
+                            size: 16, color: GpColors.accent),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      GpFormatters.currency(r.montoTotalTransaccionesExitosas),
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: context.gpForeground,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${r.totalTransacciones} ops · Éxito: ${r.transaccionesExitosas} (${(pctExito * 100).round()}%) · Rech: ${r.transaccionesRechazadas} · Pend: ${r.transaccionesPendientes}',
+                      style: TextStyle(fontSize: 11.5, color: context.gpMuted),
+                    ),
+                    const SizedBox(height: 8),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(99),
+                      child: LinearProgressIndicator(
+                        value: pctExito,
+                        minHeight: 6,
+                        backgroundColor: context.gpSurfaceSecondary,
+                        color: GpColors.success,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
             const SizedBox(height: 10),
             Row(
@@ -193,22 +245,23 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 Expanded(
                   child: _kpiCard(
                     context,
-                    title: 'Productos catálogo',
-                    value: r.catalogoDisponible ? '${r.totalProductos}' : 'N/D',
-                    subtitle: 'Administrar catálogo',
-                    icon: LucideIcons.package,
-                    onTap: () => context.go('/admin/productos'),
+                    title: 'Depósitos acumulados',
+                    value: GpFormatters.currency(r.montoTotalDepositos),
+                    subtitle: '${r.totalDepositos} abonos registrados',
+                    icon: LucideIcons.arrowDownToLine,
+                    onTap: () => context.go('/admin/cuentas'),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: _kpiCard(
                     context,
-                    title: 'Cuentas bancarias',
-                    value: '${r.totalCuentas}',
-                    subtitle: 'Abonos y ajustes',
-                    icon: LucideIcons.wallet,
-                    onTap: () => context.go('/admin/cuentas'),
+                    title: 'Catálogo',
+                    value: r.catalogoDisponible ? '${r.totalProductos}' : 'N/D',
+                    subtitle:
+                        'Act: ${r.productosActivos} · Inact: ${r.productosInactivos}',
+                    icon: LucideIcons.package,
+                    onTap: () => context.go('/admin/productos'),
                   ),
                 ),
               ],
@@ -239,14 +292,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                         onPressed: () => context.go('/admin/clientes'),
                       ),
                       GpButton(
-                        label: 'Cuentas',
+                        label: 'Cuentas y Depósitos',
                         variant: GpButtonVariant.outline,
                         compact: true,
                         icon: LucideIcons.wallet,
                         onPressed: () => context.go('/admin/cuentas'),
                       ),
                       GpButton(
-                        label: 'Auditoría',
+                        label: 'Auditoría pagos',
                         variant: GpButtonVariant.outline,
                         compact: true,
                         icon: LucideIcons.arrowLeftRight,
@@ -299,7 +352,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
             Text(
               value,
               style: TextStyle(
-                fontSize: 22,
+                fontSize: 20,
                 fontWeight: FontWeight.w800,
                 color: context.gpForeground,
               ),
