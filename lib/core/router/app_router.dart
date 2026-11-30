@@ -4,6 +4,12 @@ import 'package:provider/provider.dart';
 import '../cart/cart_provider.dart';
 import '../../modules/accounts/presentation/accounts_screen.dart';
 import '../../modules/accounts/presentation/deposits_history_screen.dart';
+import '../../modules/admin/presentation/admin_accounts_screen.dart';
+import '../../modules/admin/presentation/admin_clients_screen.dart';
+import '../../modules/admin/presentation/admin_dashboard_screen.dart';
+import '../../modules/admin/presentation/admin_products_screen.dart';
+import '../../modules/admin/presentation/admin_transactions_screen.dart';
+import '../../modules/admin/presentation/admin_users_screen.dart';
 import '../../modules/auth/presentation/forgot_password_screen.dart';
 import '../../modules/auth/presentation/login_screen.dart';
 import '../../modules/auth/presentation/reactivate_account_screen.dart';
@@ -116,7 +122,27 @@ class AppRouter {
             ),
             GoRoute(
               path: '/admin',
-              builder: (_, _) => const ProfileScreen(),
+              builder: (_, _) => const AdminDashboardScreen(),
+            ),
+            GoRoute(
+              path: '/admin/clientes',
+              builder: (_, _) => const AdminClientsScreen(),
+            ),
+            GoRoute(
+              path: '/admin/usuarios',
+              builder: (_, _) => const AdminUsersScreen(),
+            ),
+            GoRoute(
+              path: '/admin/cuentas',
+              builder: (_, _) => const AdminAccountsScreen(),
+            ),
+            GoRoute(
+              path: '/admin/productos',
+              builder: (_, _) => const AdminProductsScreen(),
+            ),
+            GoRoute(
+              path: '/admin/transacciones',
+              builder: (_, _) => const AdminTransactionsScreen(),
             ),
           ],
         ),
