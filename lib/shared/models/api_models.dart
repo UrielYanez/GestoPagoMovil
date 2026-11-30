@@ -703,6 +703,11 @@ class UsuarioModel {
   final String rol;
   final bool activo;
   final bool bloqueado;
+  final bool totpHabilitado;
+  final bool sesionActiva;
+  final String? plataformaActiva;
+  final int intentosFallidosAuth;
+  final String? fechaInicioSesion;
   final String? bloqueadoHasta;
   final String? fechaCreacion;
   final String? fechaActualizacion;
@@ -714,6 +719,11 @@ class UsuarioModel {
     required this.rol,
     required this.activo,
     this.bloqueado = false,
+    this.totpHabilitado = false,
+    this.sesionActiva = false,
+    this.plataformaActiva,
+    this.intentosFallidosAuth = 0,
+    this.fechaInicioSesion,
     this.bloqueadoHasta,
     this.fechaCreacion,
     this.fechaActualizacion,
@@ -727,6 +737,14 @@ class UsuarioModel {
       rol: json['rol']?.toString() ?? 'CLIENTE',
       activo: json['activo'] != false,
       bloqueado: json['bloqueado'] == true,
+      totpHabilitado: json['totpHabilitado'] == true,
+      sesionActiva: json['sesionActiva'] == true,
+      plataformaActiva: json['plataformaActiva']?.toString(),
+      intentosFallidosAuth:
+          (json['intentosFallidosAuth'] as num?)?.toInt() ?? 0,
+      fechaInicioSesion: json['fechaInicioSesion'] != null
+          ? _parseDateString(json['fechaInicioSesion'])
+          : null,
       bloqueadoHasta: json['bloqueadoHasta'] != null
           ? _parseDateString(json['bloqueadoHasta'])
           : null,
@@ -743,29 +761,53 @@ class UsuarioModel {
 class AdminResumenModel {
   final int totalClientes;
   final int clientesActivos;
+  final int clientesInactivos;
   final int totalUsuarios;
+  final int usuariosActivos;
+  final int usuariosBloqueados;
+  final int sesionesActivas;
   final int totalAdmins;
   final int totalCuentas;
+  final int cuentasActivas;
+  final int cuentasBloqueadas;
+  final int cuentasInactivas;
   final double saldoGlobalCuentas;
   final int totalTransacciones;
   final int transaccionesExitosas;
   final int transaccionesRechazadas;
   final int transaccionesPendientes;
+  final double montoTotalTransaccionesExitosas;
+  final int totalDepositos;
+  final double montoTotalDepositos;
   final int totalProductos;
+  final int productosActivos;
+  final int productosInactivos;
   final bool catalogoDisponible;
 
   const AdminResumenModel({
     required this.totalClientes,
     required this.clientesActivos,
+    this.clientesInactivos = 0,
     required this.totalUsuarios,
+    this.usuariosActivos = 0,
+    this.usuariosBloqueados = 0,
+    this.sesionesActivas = 0,
     required this.totalAdmins,
     required this.totalCuentas,
+    this.cuentasActivas = 0,
+    this.cuentasBloqueadas = 0,
+    this.cuentasInactivas = 0,
     required this.saldoGlobalCuentas,
     required this.totalTransacciones,
     required this.transaccionesExitosas,
     required this.transaccionesRechazadas,
     required this.transaccionesPendientes,
+    this.montoTotalTransaccionesExitosas = 0.0,
+    this.totalDepositos = 0,
+    this.montoTotalDepositos = 0.0,
     required this.totalProductos,
+    this.productosActivos = 0,
+    this.productosInactivos = 0,
     required this.catalogoDisponible,
   });
 
@@ -773,9 +815,16 @@ class AdminResumenModel {
     return AdminResumenModel(
       totalClientes: (json['totalClientes'] as num?)?.toInt() ?? 0,
       clientesActivos: (json['clientesActivos'] as num?)?.toInt() ?? 0,
+      clientesInactivos: (json['clientesInactivos'] as num?)?.toInt() ?? 0,
       totalUsuarios: (json['totalUsuarios'] as num?)?.toInt() ?? 0,
+      usuariosActivos: (json['usuariosActivos'] as num?)?.toInt() ?? 0,
+      usuariosBloqueados: (json['usuariosBloqueados'] as num?)?.toInt() ?? 0,
+      sesionesActivas: (json['sesionesActivas'] as num?)?.toInt() ?? 0,
       totalAdmins: (json['totalAdmins'] as num?)?.toInt() ?? 0,
       totalCuentas: (json['totalCuentas'] as num?)?.toInt() ?? 0,
+      cuentasActivas: (json['cuentasActivas'] as num?)?.toInt() ?? 0,
+      cuentasBloqueadas: (json['cuentasBloqueadas'] as num?)?.toInt() ?? 0,
+      cuentasInactivas: (json['cuentasInactivas'] as num?)?.toInt() ?? 0,
       saldoGlobalCuentas:
           (json['saldoGlobalCuentas'] as num?)?.toDouble() ?? 0.0,
       totalTransacciones: (json['totalTransacciones'] as num?)?.toInt() ?? 0,
@@ -785,7 +834,14 @@ class AdminResumenModel {
           (json['transaccionesRechazadas'] as num?)?.toInt() ?? 0,
       transaccionesPendientes:
           (json['transaccionesPendientes'] as num?)?.toInt() ?? 0,
+      montoTotalTransaccionesExitosas:
+          (json['montoTotalTransaccionesExitosas'] as num?)?.toDouble() ?? 0.0,
+      totalDepositos: (json['totalDepositos'] as num?)?.toInt() ?? 0,
+      montoTotalDepositos:
+          (json['montoTotalDepositos'] as num?)?.toDouble() ?? 0.0,
       totalProductos: (json['totalProductos'] as num?)?.toInt() ?? 0,
+      productosActivos: (json['productosActivos'] as num?)?.toInt() ?? 0,
+      productosInactivos: (json['productosInactivos'] as num?)?.toInt() ?? 0,
       catalogoDisponible: json['catalogoDisponible'] == true,
     );
   }

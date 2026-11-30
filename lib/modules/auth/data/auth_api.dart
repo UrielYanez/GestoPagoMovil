@@ -29,6 +29,7 @@ class AuthApi {
     required String challengeToken,
     required String codigo2fa,
     required bool forzarCierreSesion,
+    bool solicitarRevincularQr = false,
   }) async {
     final res = await _client.post(
       '/auth/verificar-2fa',
@@ -36,6 +37,7 @@ class AuthApi {
         'challengeToken': challengeToken,
         'codigo2fa': codigo2fa,
         'forzarCierreSesion': forzarCierreSesion,
+        'solicitarRevincularQr': solicitarRevincularQr,
       },
     );
     final api = ApiResponse<LoginResponseModel>.fromJson(
@@ -56,6 +58,32 @@ class AuthApi {
         'challengeToken': challengeToken,
         'mostrarQr': mostrarQr,
       },
+    );
+    final api = ApiResponse<LoginResponseModel>.fromJson(
+      Map<String, dynamic>.from(res.data as Map),
+      (raw) => LoginResponseModel.fromJson(Map<String, dynamic>.from(raw as Map)),
+    );
+    if (api.datos == null) throw Exception(api.mensaje);
+    return api.datos!;
+  }
+
+  Future<LoginResponseModel> iniciarVinculacion2fa(String password) async {
+    final res = await _client.post(
+      '/auth/2fa/iniciar-vinculacion',
+      data: {'password': password},
+    );
+    final api = ApiResponse<LoginResponseModel>.fromJson(
+      Map<String, dynamic>.from(res.data as Map),
+      (raw) => LoginResponseModel.fromJson(Map<String, dynamic>.from(raw as Map)),
+    );
+    if (api.datos == null) throw Exception(api.mensaje);
+    return api.datos!;
+  }
+
+  Future<LoginResponseModel> confirmarVinculacion2fa(String codigo2fa) async {
+    final res = await _client.post(
+      '/auth/2fa/confirmar-vinculacion',
+      data: {'codigo2fa': codigo2fa},
     );
     final api = ApiResponse<LoginResponseModel>.fromJson(
       Map<String, dynamic>.from(res.data as Map),
