@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
 import 'core/auth/auth_provider.dart';
+import 'core/cart/cart_provider.dart';
 import 'core/network/api_client.dart';
 import 'core/router/app_router.dart';
 import 'core/security/biometric_service.dart';
@@ -11,7 +12,10 @@ import 'core/theme/gp_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'modules/accounts/data/accounts_api.dart';
 import 'modules/auth/data/auth_api.dart';
+import 'modules/catalog/data/catalog_api.dart';
 import 'modules/history/data/history_api.dart';
+import 'modules/payments/data/cart_api.dart';
+import 'modules/payments/data/payments_api.dart';
 import 'modules/profile/data/profile_api.dart';
 import 'shared/widgets/biometric_lock_overlay.dart';
 
@@ -50,6 +54,10 @@ class _GestoPagoAppState extends State<GestoPagoApp>
   late final ProfileApi _profileApi;
   late final AccountsApi _accountsApi;
   late final HistoryApi _historyApi;
+  late final CatalogApi _catalogApi;
+  late final CartApi _cartApi;
+  late final PaymentsApi _paymentsApi;
+  late final CartProvider _cartProvider;
   late final GoRouter _router;
 
   @override
@@ -64,12 +72,17 @@ class _GestoPagoAppState extends State<GestoPagoApp>
     _profileApi = ProfileApi(_apiClient);
     _accountsApi = AccountsApi(_apiClient);
     _historyApi = HistoryApi(_apiClient);
+    _catalogApi = CatalogApi(_apiClient);
+    _cartApi = CartApi(_apiClient);
+    _paymentsApi = PaymentsApi(_apiClient);
+    _cartProvider = CartProvider(cartApi: _cartApi);
     _authProvider = AuthProvider(
       apiClient: _apiClient,
       authApi: _authApi,
       secureStorage: _secureStorage,
       biometricService: _biometricService,
     );
+    _authProvider.addListener(_onAuthChanged);
     _router = AppRouter.create(_authProvider);
     if (widget.autoInitialize) {
       _themeProvider.load();
@@ -77,6 +90,10 @@ class _GestoPagoAppState extends State<GestoPagoApp>
     } else {
       _authProvider.clearLocalSession();
     }
+  }
+
+  void _onAuthChanged() {
+    _cartProvider.syncAuthState(_authProvider.isAuthenticated);
   }
 
   @override
@@ -92,7 +109,9 @@ class _GestoPagoAppState extends State<GestoPagoApp>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _authProvider.removeListener(_onAuthChanged);
     _router.dispose();
+    _cartProvider.dispose();
     _authProvider.dispose();
     _themeProvider.dispose();
     super.dispose();
@@ -107,8 +126,12 @@ class _GestoPagoAppState extends State<GestoPagoApp>
         Provider<ProfileApi>.value(value: _profileApi),
         Provider<AccountsApi>.value(value: _accountsApi),
         Provider<HistoryApi>.value(value: _historyApi),
+        Provider<CatalogApi>.value(value: _catalogApi),
+        Provider<CartApi>.value(value: _cartApi),
+        Provider<PaymentsApi>.value(value: _paymentsApi),
         ChangeNotifierProvider<ThemeProvider>.value(value: _themeProvider),
         ChangeNotifierProvider<AuthProvider>.value(value: _authProvider),
+        ChangeNotifierProvider<CartProvider>.value(value: _cartProvider),
       ],
       child: Consumer2<ThemeProvider, AuthProvider>(
         builder: (context, theme, auth, _) => MaterialApp.router(

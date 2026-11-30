@@ -1,13 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+import '../cart/cart_provider.dart';
 import '../../modules/accounts/presentation/accounts_screen.dart';
 import '../../modules/accounts/presentation/deposits_history_screen.dart';
 import '../../modules/auth/presentation/forgot_password_screen.dart';
 import '../../modules/auth/presentation/login_screen.dart';
 import '../../modules/auth/presentation/reactivate_account_screen.dart';
 import '../../modules/auth/presentation/register_screen.dart';
+import '../../modules/catalog/presentation/catalog_screen.dart';
 import '../../modules/dashboard/presentation/dashboard_screen.dart';
 import '../../modules/history/presentation/history_screen.dart';
+import '../../modules/payments/presentation/cart_checkout_screen.dart';
 import '../../modules/profile/presentation/profile_screen.dart';
 import '../../shared/widgets/app_shell.dart';
 import '../../shared/widgets/gp_loading_view.dart';
@@ -78,6 +82,7 @@ class AppRouter {
         ShellRoute(
           builder: (context, state, child) => AppShell(
             location: state.matchedLocation,
+            cartBadgeCount: context.watch<CartProvider>().totalItemsCount,
             child: child,
           ),
           routes: [
@@ -99,11 +104,11 @@ class AppRouter {
             ),
             GoRoute(
               path: '/catalogo',
-              builder: (_, _) => const DashboardScreen(),
+              builder: (_, _) => const CatalogScreen(),
             ),
             GoRoute(
               path: '/pagar',
-              builder: (_, _) => const DashboardScreen(),
+              builder: (_, _) => const CartCheckoutScreen(),
             ),
             GoRoute(
               path: '/historial',
