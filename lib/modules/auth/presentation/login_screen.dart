@@ -37,6 +37,7 @@ class _LoginScreenState extends State<LoginScreen> {
   int _step = 1;
   bool _submitting = false;
   bool _sendingBackup = false;
+  bool _relinkMode = false;
   String? _correoError;
   String? _passwordError;
   String? _otpError;
@@ -92,6 +93,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() {
         _challenge = data;
         _step = 2;
+        _relinkMode = false;
         _otpCtrl.clear();
         _otpError = null;
       });
@@ -123,8 +125,24 @@ class _LoginScreenState extends State<LoginScreen> {
             challengeToken: _challenge!.challengeToken!,
             codigo2fa: _otpCtrl.text.trim(),
             forzarCierreSesion: forzar,
+            solicitarRevincularQr: _relinkMode && !forzar,
           );
       if (!mounted) return;
+      if (data.requiere2fa && data.otpAuthUri != null && data.otpAuthUri!.isNotEmpty) {
+        setState(() {
+          _challenge = data;
+          _relinkMode = false;
+          _otpCtrl.clear();
+          _otpError = null;
+        });
+        GpToast.success(
+          context,
+          'Nuevo código QR generado',
+          detail: 'Escanéalo o ábrelo en Google Authenticator para ${data.correo}.',
+        );
+        _showQrModal(data);
+        return;
+      }
       await context.read<AuthProvider>().setAuthenticatedSession(data);
       if (!mounted) return;
       GpToast.success(context, 'Sesión iniciada correctamente');
@@ -154,7 +172,7 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
-  Future<void> _sendBackupCode() async {
+  Future<void> _sendBackupCode({bool forRelink = false}) async {
     if (_challenge?.challengeToken == null) return;
     setState(() {
       _sendingBackup = true;
@@ -163,16 +181,25 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final res = await context.read<AuthApi>().recover2fa(
             challengeToken: _challenge!.challengeToken!,
-            mostrarQr: !(_challenge?.totpConfigurado ?? false),
+            mostrarQr: !forRelink && !(_challenge?.totpConfigurado ?? false),
           );
       if (!mounted) return;
-      setState(() => _challenge = res);
+      setState(() {
+        _challenge = res;
+        if (forRelink) {
+          _relinkMode = true;
+          _otpCtrl.clear();
+          _otpError = null;
+        }
+      });
       GpToast.success(
         context,
-        'Código de respaldo enviado',
-        detail: 'Revisa tu bandeja de correo electrónico.',
+        forRelink ? 'Código de revinculación enviado' : 'Código de respaldo enviado',
+        detail: forRelink
+            ? 'Ingresa el código recibido en ${res.correo} para generar un nuevo QR.'
+            : 'Revisa tu bandeja de correo electrónico.',
       );
-      if (res.otpAuthUri != null && res.otpAuthUri!.isNotEmpty) {
+      if (!forRelink && res.otpAuthUri != null && res.otpAuthUri!.isNotEmpty) {
         _showQrModal(res);
       }
     } catch (e) {
@@ -207,8 +234,26 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: GpColors.accent.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: GpColors.accent.withValues(alpha: 0.4)),
+                ),
+                child: Text(
+                  'Cuenta: ${data.correo} (${data.rol == 'ADMIN' ? 'Administrador' : 'Personal'})',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: ctx.gpForeground,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
               Text(
-                'Escanea este código QR o ábrelo directamente en tu app Authenticator para vincular tu cuenta.',
+                'Escanea este código QR o ábrelo directamente en Google Authenticator (distingue dominio y rol automáticamente).',
                 style: TextStyle(fontSize: 12.5, color: ctx.gpMuted),
               ),
               const SizedBox(height: 14),
@@ -519,9 +564,20 @@ class _LoginScreenState extends State<LoginScreen> {
           const SizedBox(height: 12),
           GpAlert(type: GpAlertType.danger, message: _generalError!),
         ],
+        if (_relinkMode) ...[
+          const SizedBox(height: 12),
+          GpAlert(
+            type: GpAlertType.info,
+            title: 'Revinculación de Google Authenticator',
+            message:
+                'Ingresa el código enviado a ${_challenge?.correo ?? _correoCtrl.text.trim()} para generar un nuevo QR exclusivo de esta cuenta.',
+          ),
+        ],
         const SizedBox(height: 18),
         Text(
-          'Código de 6 dígitos (Google Authenticator o respaldo por correo)',
+          _relinkMode
+              ? 'Código temporal recibido en tu correo (6 dígitos)'
+              : 'Código de 6 dígitos (Google Authenticator o respaldo por correo)',
           textAlign: TextAlign.center,
           style: TextStyle(
             fontSize: 12.5,
@@ -540,7 +596,9 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         const SizedBox(height: 18),
         GpButton(
-          label: 'Verificar e iniciar sesión',
+          label: _relinkMode
+              ? 'Validar código y generar QR'
+              : 'Verificar e iniciar sesión',
           fullWidth: true,
           isLoading: _submitting,
           onPressed: () => _submitStep2(),
@@ -562,28 +620,41 @@ class _LoginScreenState extends State<LoginScreen> {
           children: [
             Expanded(
               child: GpButton(
-                label: 'Cambiar usuario',
-                variant: GpButtonVariant.ghost,
-                compact: true,
-                onPressed: () => setState(() {
-                  _step = 1;
-                  _challenge = null;
-                  _generalError = null;
-                  _otpCtrl.clear();
-                }),
-              ),
-            ),
-            Expanded(
-              child: GpButton(
                 label: 'Código al correo',
                 variant: GpButtonVariant.outline,
                 icon: LucideIcons.mail,
                 compact: true,
                 isLoading: _sendingBackup,
-                onPressed: _sendBackupCode,
+                onPressed: () => _sendBackupCode(forRelink: false),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: GpButton(
+                label: 'Revincular QR',
+                variant: GpButtonVariant.outline,
+                icon: LucideIcons.qrCode,
+                compact: true,
+                isLoading: _sendingBackup,
+                onPressed: () => _sendBackupCode(forRelink: true),
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 6),
+        GpButton(
+          label: 'Cambiar usuario',
+          variant: GpButtonVariant.ghost,
+          compact: true,
+          fullWidth: true,
+          onPressed: () => setState(() {
+            _step = 1;
+            _challenge = null;
+            _relinkMode = false;
+            _generalError = null;
+            _otpError = null;
+            _otpCtrl.clear();
+          }),
         ),
       ],
     );

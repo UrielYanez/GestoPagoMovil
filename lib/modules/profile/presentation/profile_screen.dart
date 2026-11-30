@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../../core/auth/auth_provider.dart';
 import '../../../core/network/api_error.dart';
 import '../../../core/theme/gp_colors.dart';
@@ -10,13 +12,17 @@ import '../../../core/theme/theme_provider.dart';
 import '../../../core/validation/validators.dart';
 import '../../../shared/models/api_models.dart';
 import '../../../shared/utils/formatters.dart';
+import '../../../shared/widgets/gp_alert.dart';
 import '../../../shared/widgets/gp_badge.dart';
 import '../../../shared/widgets/gp_button.dart';
 import '../../../shared/widgets/gp_card.dart';
 import '../../../shared/widgets/gp_confirm_dialog.dart';
 import '../../../shared/widgets/gp_cp_address_selector.dart';
 import '../../../shared/widgets/gp_loading_view.dart';
+import '../../../shared/widgets/gp_otp_input.dart';
+import '../../../shared/widgets/gp_password_field.dart';
 import '../../../shared/widgets/gp_toast.dart';
+import '../../auth/data/auth_api.dart';
 import '../data/profile_api.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -335,6 +341,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       }
                     },
                   ),
+                const Divider(height: 16),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(LucideIcons.qrCode, color: GpColors.accent),
+                  title: const Text('Google Authenticator (2FA)'),
+                  subtitle: const Text(
+                    'Vincula o regenera tu código QR exclusivo por correo y rol',
+                    style: TextStyle(fontSize: 12),
+                  ),
+                  trailing: GpButton(
+                    label: 'Vincular QR',
+                    variant: GpButtonVariant.outline,
+                    compact: true,
+                    onPressed: _openTwoFactorDialog,
+                  ),
+                ),
               ],
             ),
           ),
@@ -504,6 +526,222 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _openTwoFactorDialog() async {
+    final passCtrl = TextEditingController();
+    final otpCtrl = TextEditingController();
+    LoginResponseModel? setupData;
+    String? errMsg;
+    bool busy = false;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => AlertDialog(
+          title: Row(
+            children: [
+              const Icon(LucideIcons.qrCode, color: GpColors.accent, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  setupData == null
+                      ? 'Confirmar identidad'
+                      : 'Vincular Authenticator',
+                  style: TextStyle(
+                    fontSize: 16.5,
+                    fontWeight: FontWeight.w800,
+                    color: ctx.gpForeground,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (errMsg != null) ...[
+                  GpAlert(message: errMsg!, type: GpAlertType.danger),
+                  const SizedBox(height: 10),
+                ],
+                if (setupData == null) ...[
+                  Text(
+                    'Ingresa tu contraseña actual para generar un nuevo código QR TOTP para ${context.read<AuthProvider>().session?.correo ?? ''}.',
+                    style: TextStyle(fontSize: 12.5, color: ctx.gpMuted),
+                  ),
+                  const SizedBox(height: 12),
+                  GpPasswordField(
+                    controller: passCtrl,
+                    label: 'Contraseña actual *',
+                  ),
+                ] else ...[
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: GpColors.accent.withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                          color: GpColors.accent.withValues(alpha: 0.4)),
+                    ),
+                    child: Text(
+                      'Cuenta: ${setupData!.correo} (${setupData!.rol == 'ADMIN' ? 'Administrador' : 'Personal'})',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: ctx.gpForeground,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  if (setupData!.otpAuthUri != null &&
+                      setupData!.otpAuthUri!.isNotEmpty)
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: QrImageView(
+                          data: setupData!.otpAuthUri!,
+                          size: 168,
+                          backgroundColor: Colors.white,
+                        ),
+                      ),
+                    ),
+                  if (setupData!.secretManual != null &&
+                      setupData!.secretManual!.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: SelectableText(
+                            setupData!.secretManual!,
+                            style: const TextStyle(
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(LucideIcons.copy, size: 17),
+                          onPressed: () {
+                            Clipboard.setData(
+                                ClipboardData(text: setupData!.secretManual!));
+                            GpToast.success(ctx, 'Clave copiada');
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (setupData!.otpAuthUri != null &&
+                      setupData!.otpAuthUri!.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    GpButton(
+                      label: 'Abrir en Google Authenticator',
+                      variant: GpButtonVariant.outline,
+                      icon: LucideIcons.externalLink,
+                      compact: true,
+                      onPressed: () async {
+                        final uri = Uri.parse(setupData!.otpAuthUri!);
+                        if (await canLaunchUrl(uri)) {
+                          await launchUrl(uri,
+                              mode: LaunchMode.externalApplication);
+                        }
+                      },
+                    ),
+                  ],
+                  const SizedBox(height: 14),
+                  Text(
+                    'Ingresa el código de 6 dígitos generado para confirmar:',
+                    style: TextStyle(fontSize: 12, color: ctx.gpMuted),
+                  ),
+                  const SizedBox(height: 8),
+                  Center(child: GpOtpInput(controller: otpCtrl)),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            GpButton(
+              label: 'Cancelar',
+              variant: GpButtonVariant.outline,
+              compact: true,
+              onPressed: busy ? null : () => Navigator.of(ctx).pop(false),
+            ),
+            if (setupData == null)
+              GpButton(
+                label: 'Generar QR',
+                compact: true,
+                isLoading: busy,
+                onPressed: () async {
+                  if (passCtrl.text.trim().isEmpty) {
+                    setModalState(
+                        () => errMsg = 'Ingresa tu contraseña actual.');
+                    return;
+                  }
+                  setModalState(() {
+                    busy = true;
+                    errMsg = null;
+                  });
+                  try {
+                    final res = await context
+                        .read<AuthApi>()
+                        .iniciarVinculacion2fa(passCtrl.text);
+                    setModalState(() {
+                      setupData = res;
+                      busy = false;
+                    });
+                  } catch (e) {
+                    setModalState(() {
+                      busy = false;
+                      errMsg = extractApiError(e).message;
+                    });
+                  }
+                },
+              )
+            else
+              GpButton(
+                label: 'Confirmar',
+                compact: true,
+                isLoading: busy,
+                onPressed: () async {
+                  final otpErr = GpValidators.validateOtp6(otpCtrl.text,
+                      label: 'código');
+                  if (otpErr != null) {
+                    setModalState(() => errMsg = otpErr);
+                    return;
+                  }
+                  setModalState(() {
+                    busy = true;
+                    errMsg = null;
+                  });
+                  try {
+                    await context
+                        .read<AuthApi>()
+                        .confirmarVinculacion2fa(otpCtrl.text.trim());
+                    if (ctx.mounted) Navigator.of(ctx).pop(true);
+                  } catch (e) {
+                    setModalState(() {
+                      busy = false;
+                      errMsg = extractApiError(e).message;
+                    });
+                  }
+                },
+              ),
+          ],
+        ),
+      ),
+    );
+    passCtrl.dispose();
+    otpCtrl.dispose();
+    if (confirmed == true && mounted) {
+      GpToast.success(context, 'Google Authenticator vinculado');
+    }
   }
 
   Widget _readonlyRow(String label, String value) {
