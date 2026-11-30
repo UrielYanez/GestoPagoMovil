@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import '../../modules/accounts/presentation/accounts_screen.dart';
+import '../../modules/accounts/presentation/deposits_history_screen.dart';
 import '../../modules/auth/presentation/forgot_password_screen.dart';
 import '../../modules/auth/presentation/login_screen.dart';
 import '../../modules/auth/presentation/reactivate_account_screen.dart';
 import '../../modules/auth/presentation/register_screen.dart';
 import '../../modules/dashboard/presentation/dashboard_screen.dart';
+import '../../modules/history/presentation/history_screen.dart';
 import '../../modules/profile/presentation/profile_screen.dart';
 import '../../shared/widgets/app_shell.dart';
 import '../../shared/widgets/gp_loading_view.dart';
@@ -88,11 +91,11 @@ class AppRouter {
             ),
             GoRoute(
               path: '/cuentas',
-              builder: (_, _) => const DashboardScreen(),
+              builder: (_, _) => const AccountsScreen(),
             ),
             GoRoute(
               path: '/depositos',
-              builder: (_, _) => const DashboardScreen(),
+              builder: (_, _) => const DepositsHistoryScreen(),
             ),
             GoRoute(
               path: '/catalogo',
@@ -104,7 +107,7 @@ class AppRouter {
             ),
             GoRoute(
               path: '/historial',
-              builder: (_, _) => const DashboardScreen(),
+              builder: (_, _) => const HistoryScreen(),
             ),
             GoRoute(
               path: '/admin',

@@ -9,7 +9,9 @@ import 'core/security/biometric_service.dart';
 import 'core/storage/secure_storage_service.dart';
 import 'core/theme/gp_theme.dart';
 import 'core/theme/theme_provider.dart';
+import 'modules/accounts/data/accounts_api.dart';
 import 'modules/auth/data/auth_api.dart';
+import 'modules/history/data/history_api.dart';
 import 'modules/profile/data/profile_api.dart';
 import 'shared/widgets/biometric_lock_overlay.dart';
 
@@ -46,6 +48,8 @@ class _GestoPagoAppState extends State<GestoPagoApp>
   late final AuthProvider _authProvider;
   late final AuthApi _authApi;
   late final ProfileApi _profileApi;
+  late final AccountsApi _accountsApi;
+  late final HistoryApi _historyApi;
   late final GoRouter _router;
 
   @override
@@ -58,6 +62,8 @@ class _GestoPagoAppState extends State<GestoPagoApp>
     _themeProvider = ThemeProvider();
     _authApi = AuthApi(_apiClient);
     _profileApi = ProfileApi(_apiClient);
+    _accountsApi = AccountsApi(_apiClient);
+    _historyApi = HistoryApi(_apiClient);
     _authProvider = AuthProvider(
       apiClient: _apiClient,
       authApi: _authApi,
@@ -99,6 +105,8 @@ class _GestoPagoAppState extends State<GestoPagoApp>
         Provider<ApiClient>.value(value: _apiClient),
         Provider<AuthApi>.value(value: _authApi),
         Provider<ProfileApi>.value(value: _profileApi),
+        Provider<AccountsApi>.value(value: _accountsApi),
+        Provider<HistoryApi>.value(value: _historyApi),
         ChangeNotifierProvider<ThemeProvider>.value(value: _themeProvider),
         ChangeNotifierProvider<AuthProvider>.value(value: _authProvider),
       ],
