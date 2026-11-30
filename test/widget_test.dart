@@ -1,30 +1,45 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-
+import 'package:gesto_pago_movil/core/network/api_client.dart';
+import 'package:gesto_pago_movil/core/security/biometric_service.dart';
+import 'package:gesto_pago_movil/core/storage/secure_storage_service.dart';
 import 'package:gesto_pago_movil/main.dart';
 
+class _TestSecureStorage extends SecureStorageService {
+  @override
+  Future<String?> readToken() async => null;
+
+  @override
+  Future<void> saveToken(String token) async {}
+
+  @override
+  Future<void> deleteToken() async {}
+
+  @override
+  Future<bool> isBiometricEnabled() async => false;
+
+  @override
+  Future<void> setBiometricEnabled(bool enabled) async {}
+}
+
+class _TestBiometric extends BiometricService {
+  @override
+  Future<bool> isAvailable() async => false;
+}
+
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget(const MyApp());
+  testWidgets('GestoPagoApp muestra pantalla de inicio de sesión',
+      (WidgetTester tester) async {
+    await tester.pumpWidget(
+      GestoPagoApp(
+        apiClient: ApiClient(baseUrl: 'http://localhost:8081'),
+        secureStorage: _TestSecureStorage(),
+        biometricService: _TestBiometric(),
+        autoInitialize: false,
+      ),
+    );
+    await tester.pumpAndSettle();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
-
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
-
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    expect(find.text('Iniciar sesión'), findsOneWidget);
+    expect(find.text('Paso 1: Credenciales'), findsOneWidget);
   });
 }

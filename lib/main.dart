@@ -1,121 +1,124 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:provider/provider.dart';
+import 'core/auth/auth_provider.dart';
+import 'core/network/api_client.dart';
+import 'core/router/app_router.dart';
+import 'core/security/biometric_service.dart';
+import 'core/storage/secure_storage_service.dart';
+import 'core/theme/gp_theme.dart';
+import 'core/theme/theme_provider.dart';
+import 'modules/auth/data/auth_api.dart';
+import 'modules/profile/data/profile_api.dart';
+import 'shared/widgets/biometric_lock_overlay.dart';
 
 void main() {
-  runApp(const MyApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  LucideIcons.forceCompileTimeTreeShaking();
+  runApp(const GestoPagoApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+class GestoPagoApp extends StatefulWidget {
+  final ApiClient? apiClient;
+  final SecureStorageService? secureStorage;
+  final BiometricService? biometricService;
+  final bool autoInitialize;
 
-  // This widget is the root of your application.
+  const GestoPagoApp({
+    super.key,
+    this.apiClient,
+    this.secureStorage,
+    this.biometricService,
+    this.autoInitialize = true,
+  });
+
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Flutter Demo',
-      theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
-      ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+  State<GestoPagoApp> createState() => _GestoPagoAppState();
+}
+
+class _GestoPagoAppState extends State<GestoPagoApp>
+    with WidgetsBindingObserver {
+  late final ApiClient _apiClient;
+  late final SecureStorageService _secureStorage;
+  late final BiometricService _biometricService;
+  late final ThemeProvider _themeProvider;
+  late final AuthProvider _authProvider;
+  late final AuthApi _authApi;
+  late final ProfileApi _profileApi;
+  late final GoRouter _router;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _apiClient = widget.apiClient ?? ApiClient();
+    _secureStorage = widget.secureStorage ?? SecureStorageService();
+    _biometricService = widget.biometricService ?? BiometricService();
+    _themeProvider = ThemeProvider();
+    _authApi = AuthApi(_apiClient);
+    _profileApi = ProfileApi(_apiClient);
+    _authProvider = AuthProvider(
+      apiClient: _apiClient,
+      authApi: _authApi,
+      secureStorage: _secureStorage,
+      biometricService: _biometricService,
     );
+    _router = AppRouter.create(_authProvider);
+    if (widget.autoInitialize) {
+      _themeProvider.load();
+      _authProvider.initialize();
+    } else {
+      _authProvider.clearLocalSession();
+    }
   }
-}
-
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
-}
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      _authProvider.onAppPaused();
+    } else if (state == AppLifecycleState.resumed) {
+      _authProvider.onAppResumed();
+    }
+  }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
-
-  void _incrementCounter() {
-    setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
-    });
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _router.dispose();
+    _authProvider.dispose();
+    _themeProvider.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
-    return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
+    return MultiProvider(
+      providers: [
+        Provider<ApiClient>.value(value: _apiClient),
+        Provider<AuthApi>.value(value: _authApi),
+        Provider<ProfileApi>.value(value: _profileApi),
+        ChangeNotifierProvider<ThemeProvider>.value(value: _themeProvider),
+        ChangeNotifierProvider<AuthProvider>.value(value: _authProvider),
+      ],
+      child: Consumer2<ThemeProvider, AuthProvider>(
+        builder: (context, theme, auth, _) => MaterialApp.router(
+          title: 'GestoPago Móvil',
+          debugShowCheckedModeBanner: false,
+          theme: GpTheme.light(),
+          darkTheme: GpTheme.dark(),
+          themeMode: theme.mode,
+          routerConfig: _router,
+          builder: (context, child) {
+            return Stack(
+              children: [
+                ?child,
+                if (auth.isLocked) const BiometricLockOverlay(),
+              ],
+            );
+          },
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
       ),
     );
   }
