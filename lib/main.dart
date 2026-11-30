@@ -11,6 +11,7 @@ import 'core/storage/secure_storage_service.dart';
 import 'core/theme/gp_theme.dart';
 import 'core/theme/theme_provider.dart';
 import 'modules/accounts/data/accounts_api.dart';
+import 'modules/admin/data/admin_api.dart';
 import 'modules/auth/data/auth_api.dart';
 import 'modules/catalog/data/catalog_api.dart';
 import 'modules/history/data/history_api.dart';
@@ -53,6 +54,7 @@ class _GestoPagoAppState extends State<GestoPagoApp>
   late final AuthApi _authApi;
   late final ProfileApi _profileApi;
   late final AccountsApi _accountsApi;
+  late final AdminApi _adminApi;
   late final HistoryApi _historyApi;
   late final CatalogApi _catalogApi;
   late final CartApi _cartApi;
@@ -71,6 +73,7 @@ class _GestoPagoAppState extends State<GestoPagoApp>
     _authApi = AuthApi(_apiClient);
     _profileApi = ProfileApi(_apiClient);
     _accountsApi = AccountsApi(_apiClient);
+    _adminApi = AdminApi(_apiClient);
     _historyApi = HistoryApi(_apiClient);
     _catalogApi = CatalogApi(_apiClient);
     _cartApi = CartApi(_apiClient);
@@ -125,6 +128,7 @@ class _GestoPagoAppState extends State<GestoPagoApp>
         Provider<AuthApi>.value(value: _authApi),
         Provider<ProfileApi>.value(value: _profileApi),
         Provider<AccountsApi>.value(value: _accountsApi),
+        Provider<AdminApi>.value(value: _adminApi),
         Provider<HistoryApi>.value(value: _historyApi),
         Provider<CatalogApi>.value(value: _catalogApi),
         Provider<CartApi>.value(value: _cartApi),
