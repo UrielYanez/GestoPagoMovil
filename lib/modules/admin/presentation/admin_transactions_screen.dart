@@ -12,6 +12,7 @@ import '../../../shared/widgets/gp_button.dart';
 import '../../../shared/widgets/gp_card.dart';
 import '../../../shared/widgets/gp_empty_state.dart';
 import '../../../shared/widgets/gp_loading_view.dart';
+import '../../../shared/widgets/gp_toast.dart';
 import '../../../shared/widgets/gp_transaction_detail_sheet.dart';
 import '../data/admin_api.dart';
 
@@ -27,10 +28,18 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
   final _correoCtrl = TextEditingController();
   final _cuentaCtrl = TextEditingController();
   final _upcCtrl = TextEditingController();
+  final _busquedaCtrl = TextEditingController();
+  final _montoMinCtrl = TextEditingController();
+  final _montoMaxCtrl = TextEditingController();
+  final _fechaInicioCtrl = TextEditingController();
+  final _fechaFinCtrl = TextEditingController();
   String _estado = 'TODOS';
+  bool _showFilters = false;
+
   List<ComprobantePagoModel> _items = [];
   int _page = 0;
   int _totalPages = 0;
+  int _totalElements = 0;
   bool _loading = true;
   String? _errorMsg;
 
@@ -45,6 +54,11 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
     _correoCtrl.dispose();
     _cuentaCtrl.dispose();
     _upcCtrl.dispose();
+    _busquedaCtrl.dispose();
+    _montoMinCtrl.dispose();
+    _montoMaxCtrl.dispose();
+    _fechaInicioCtrl.dispose();
+    _fechaFinCtrl.dispose();
     super.dispose();
   }
 
@@ -54,11 +68,18 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
       _errorMsg = null;
     });
     try {
+      final minM = double.tryParse(_montoMinCtrl.text.trim());
+      final maxM = double.tryParse(_montoMaxCtrl.text.trim());
       final res = await context.read<AdminApi>().searchTransactions(
             correo: _correoCtrl.text,
             numeroCuenta: _cuentaCtrl.text,
             upc: _upcCtrl.text,
+            busqueda: _busquedaCtrl.text,
             estado: _estado,
+            montoMin: minM,
+            montoMax: maxM,
+            fechaInicio: _fechaInicioCtrl.text,
+            fechaFin: _fechaFinCtrl.text,
             page: page,
             size: 15,
           );
@@ -67,6 +88,7 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
         _items = res.contenido;
         _page = res.paginaActual;
         _totalPages = res.totalPaginas;
+        _totalElements = res.totalElementos;
       });
     } catch (e) {
       if (mounted) {
@@ -77,6 +99,38 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
       }
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _conciliate(ComprobantePagoModel tx) async {
+    try {
+      final updated =
+          await context.read<AdminApi>().conciliateTransaction(tx.upc);
+      if (!mounted) return;
+      GpToast.success(context, 'Conciliación completada',
+          detail: 'Estado actual: ${updated.estadoTransaccion}');
+      await _load(_page);
+    } catch (e) {
+      if (mounted) {
+        GpToast.danger(
+          context,
+          'No se pudo conciliar',
+          detail: extractApiError(e).message,
+        );
+      }
+    }
+  }
+
+  Future<void> _pickDate(TextEditingController ctrl) async {
+    final now = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime.tryParse(ctrl.text) ?? now,
+      firstDate: DateTime(2024, 1, 1),
+      lastDate: now.add(const Duration(days: 1)),
+    );
+    if (picked != null) {
+      ctrl.text = picked.toIso8601String().split('T').first;
     }
   }
 
@@ -94,19 +148,27 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Auditoría Global de Transacciones',
+                  'Auditoría Global de Pagos ($_totalElements)',
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: 19,
                     fontWeight: FontWeight.w800,
                     color: context.gpForeground,
                   ),
                 ),
               ),
+              IconButton(
+                tooltip: 'Filtros avanzados',
+                icon: Icon(
+                  LucideIcons.slidersHorizontal,
+                  color: _showFilters ? GpColors.accent : context.gpMuted,
+                ),
+                onPressed: () => setState(() => _showFilters = !_showFilters),
+              ),
             ],
           ),
           const SizedBox(height: 4),
           Text(
-            'Registro completo de pagos exitosos, rechazos de GestoPago con motivo y reembolsos.',
+            'Pagos exitosos, rechazos con motivo, conciliación administrativa y comprobantes PDF.',
             style: TextStyle(fontSize: 13, color: context.gpMuted),
           ),
           const SizedBox(height: 12),
@@ -114,39 +176,13 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
             child: Column(
               children: [
                 TextField(
-                  controller: _correoCtrl,
+                  controller: _busquedaCtrl,
                   decoration: const InputDecoration(
-                    labelText: 'Correo del titular',
-                    hintText: 'usuario@correo.com',
+                    labelText: 'Producto, servicio, teléfono o referencia',
+                    hintText: 'Telcel, Netflix, 428...',
+                    prefixIcon: Icon(LucideIcons.search, size: 18),
                   ),
                   onSubmitted: (_) => _load(0),
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _cuentaCtrl,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                          labelText: 'Número de cuenta',
-                          hintText: '10 dígitos',
-                        ),
-                        onSubmitted: (_) => _load(0),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: _upcCtrl,
-                        decoration: const InputDecoration(
-                          labelText: 'UPC',
-                          hintText: 'UPC...',
-                        ),
-                        onSubmitted: (_) => _load(0),
-                      ),
-                    ),
-                  ],
                 ),
                 const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
@@ -169,6 +205,86 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
                     }
                   },
                 ),
+                if (_showFilters) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _correoCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Correo del titular',
+                      hintText: 'usuario@correo.com',
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _cuentaCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                              labelText: 'Número de cuenta'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _upcCtrl,
+                          decoration: const InputDecoration(labelText: 'UPC'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _montoMinCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration:
+                              const InputDecoration(labelText: 'Monto mín.'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _montoMaxCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration:
+                              const InputDecoration(labelText: 'Monto máx.'),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _fechaInicioCtrl,
+                          readOnly: true,
+                          onTap: () => _pickDate(_fechaInicioCtrl),
+                          decoration: const InputDecoration(
+                            labelText: 'Fecha inicio',
+                            hintText: 'YYYY-MM-DD',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: _fechaFinCtrl,
+                          readOnly: true,
+                          onTap: () => _pickDate(_fechaFinCtrl),
+                          decoration: const InputDecoration(
+                            labelText: 'Fecha fin',
+                            hintText: 'YYYY-MM-DD',
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -189,6 +305,11 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
                         _correoCtrl.clear();
                         _cuentaCtrl.clear();
                         _upcCtrl.clear();
+                        _busquedaCtrl.clear();
+                        _montoMinCtrl.clear();
+                        _montoMaxCtrl.clear();
+                        _fechaInicioCtrl.clear();
+                        _fechaFinCtrl.clear();
                         setState(() => _estado = 'TODOS');
                         _load(0);
                       },
@@ -218,7 +339,13 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
             for (final tx in _items) ...[
               InkWell(
                 borderRadius: BorderRadius.circular(16),
-                onTap: () => showTransactionDetailSheet(context, tx),
+                onTap: () => showTransactionDetailSheet(
+                  context,
+                  tx,
+                  onConciliate: tx.estadoTransaccion == 'PENDIENTE_CONCILIACION'
+                      ? () => _conciliate(tx)
+                      : null,
+                ),
                 child: GpCard(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -230,7 +357,8 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  tx.nombreProducto ?? 'Producto #${tx.idProducto}',
+                                  tx.nombreProducto ??
+                                      'Producto #${tx.idProducto}',
                                   style: TextStyle(
                                     fontSize: 15,
                                     fontWeight: FontWeight.w700,
@@ -279,7 +407,8 @@ class _AdminTransactionsScreenState extends State<AdminTransactionsScreen> {
                           tx.mensajeRespuesta!,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(fontSize: 11.5, color: context.gpMuted),
+                          style:
+                              TextStyle(fontSize: 11.5, color: context.gpMuted),
                         ),
                       ],
                     ],

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:provider/provider.dart';
@@ -28,10 +29,20 @@ class AdminUsersScreen extends StatefulWidget {
 
 class _AdminUsersScreenState extends State<AdminUsersScreen> {
   final _correoFilterCtrl = TextEditingController();
+  final _clienteIdCtrl = TextEditingController();
+  String _rolFiltro = 'TODOS';
+  String _activoFiltro = 'TODOS';
+  String _bloqueadoFiltro = 'TODOS';
+  String _totpFiltro = 'TODOS';
+  String _sesionFiltro = 'TODOS';
+  bool _showFilters = false;
+
   List<UsuarioModel> _users = [];
   int _page = 0;
   int _totalPages = 0;
+  int _totalElements = 0;
   bool _loading = true;
+  bool _busyAction = false;
   String? _errorMsg;
 
   @override
@@ -43,8 +54,11 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   @override
   void dispose() {
     _correoFilterCtrl.dispose();
+    _clienteIdCtrl.dispose();
     super.dispose();
   }
+
+  bool? _parseTri(String val) => val == 'TODOS' ? null : val == 'TRUE';
 
   Future<void> _load(int page) async {
     setState(() {
@@ -52,8 +66,15 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       _errorMsg = null;
     });
     try {
+      final cliId = int.tryParse(_clienteIdCtrl.text.trim());
       final res = await context.read<AdminApi>().searchUsers(
             correo: _correoFilterCtrl.text,
+            clienteId: cliId,
+            rol: _rolFiltro,
+            activo: _parseTri(_activoFiltro),
+            bloqueado: _parseTri(_bloqueadoFiltro),
+            totpHabilitado: _parseTri(_totpFiltro),
+            sesionActiva: _parseTri(_sesionFiltro),
             page: page,
             size: 15,
           );
@@ -62,6 +83,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         _users = res.contenido;
         _page = res.paginaActual;
         _totalPages = res.totalPaginas;
+        _totalElements = res.totalElementos;
       });
     } catch (e) {
       if (!mounted) return;
@@ -70,6 +92,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         setState(() {
           _users = [];
           _totalPages = 0;
+          _totalElements = 0;
         });
       } else {
         setState(() {
@@ -79,6 +102,37 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       }
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _quickUpdate(
+    UsuarioModel user, {
+    bool? desbloquear,
+    bool? forzarCierreSesion,
+    bool? resetear2fa,
+    required String okTitle,
+  }) async {
+    setState(() => _busyAction = true);
+    try {
+      await context.read<AdminApi>().updateUser(
+            id: user.id,
+            desbloquear: desbloquear,
+            forzarCierreSesion: forzarCierreSesion,
+            resetear2fa: resetear2fa,
+          );
+      if (!mounted) return;
+      GpToast.success(context, okTitle, detail: user.correo);
+      await _load(_page);
+    } catch (e) {
+      if (mounted) {
+        GpToast.danger(
+          context,
+          'No se pudo aplicar acción',
+          detail: extractApiError(e).message,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busyAction = false);
     }
   }
 
@@ -189,11 +243,14 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   Future<void> _openEditUserDialog(UsuarioModel user) async {
     final currentEmail = context.read<AuthProvider>().session?.correo;
     final isSelf = currentEmail == user.correo;
+    final correoCtrl = TextEditingController(text: user.correo);
     String rol = user.rol;
     bool activo = user.activo;
     bool desbloquear = user.bloqueado;
     bool forzarCierre = false;
+    bool resetear2fa = false;
     final passCtrl = TextEditingController();
+    String? correoErr;
     String? passErr;
     bool submitting = false;
 
@@ -226,6 +283,15 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                   ),
                   const SizedBox(height: 10),
                 ],
+                TextField(
+                  controller: correoCtrl,
+                  keyboardType: TextInputType.emailAddress,
+                  decoration: InputDecoration(
+                    labelText: 'Correo electrónico',
+                    errorText: correoErr,
+                  ),
+                ),
+                const SizedBox(height: 10),
                 DropdownButtonFormField<String>(
                   initialValue: rol,
                   decoration: const InputDecoration(labelText: 'Rol'),
@@ -234,18 +300,19 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                         (o) => DropdownMenuItem(value: o.id, child: Text(o.label)),
                       )
                       .toList(),
-                  onChanged: (v) {
-                    if (v != null) setModalState(() => rol = v);
-                  },
+                  onChanged: isSelf
+                      ? null
+                      : (v) {
+                          if (v != null) setModalState(() => rol = v);
+                        },
                 ),
                 const SizedBox(height: 6),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
                   title: const Text('Usuario activo'),
                   value: activo,
-                  onChanged: isSelf
-                      ? null
-                      : (v) => setModalState(() => activo = v),
+                  onChanged:
+                      isSelf ? null : (v) => setModalState(() => activo = v),
                 ),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -263,6 +330,12 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                   title: const Text('Forzar cierre de sesión (WEB/MÓVIL)'),
                   value: forzarCierre,
                   onChanged: (v) => setModalState(() => forzarCierre = v),
+                ),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Restablecer QR 2FA Authenticator'),
+                  value: resetear2fa,
+                  onChanged: (v) => setModalState(() => resetear2fa = v),
                 ),
                 const SizedBox(height: 6),
                 GpPasswordField(
@@ -285,20 +358,28 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
               compact: true,
               isLoading: submitting,
               onPressed: () async {
+                final cErr = GpValidators.validateEmail(correoCtrl.text);
                 String? pErr;
                 if (passCtrl.text.trim().isNotEmpty) {
                   pErr = GpValidators.validatePassword(passCtrl.text);
                 }
-                setModalState(() => passErr = pErr);
-                if (pErr != null) return;
+                setModalState(() {
+                  correoErr = cErr;
+                  passErr = pErr;
+                });
+                if (cErr != null || pErr != null) return;
                 setModalState(() => submitting = true);
                 try {
                   await context.read<AdminApi>().updateUser(
                         id: user.id,
+                        correo: correoCtrl.text.trim() != user.correo
+                            ? correoCtrl.text.trim()
+                            : null,
                         rol: rol,
                         activo: activo,
                         desbloquear: desbloquear,
                         forzarCierreSesion: forzarCierre,
+                        resetear2fa: resetear2fa,
                         nuevaPassword: passCtrl.text,
                       );
                   if (ctx.mounted) Navigator.of(ctx).pop(true);
@@ -318,6 +399,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         ),
       ),
     );
+    correoCtrl.dispose();
     passCtrl.dispose();
     if (updated == true && mounted) {
       GpToast.success(context, 'Usuario actualizado');
@@ -338,9 +420,9 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Usuarios, Roles y Seguridad',
+                  'Usuarios, Roles y Seguridad ($_totalElements)',
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: 19,
                     fontWeight: FontWeight.w800,
                     color: context.gpForeground,
                   ),
@@ -350,7 +432,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
           ),
           const SizedBox(height: 4),
           Text(
-            'Crea administradores, desbloquea accesos, fuerza cierre de sesiones y actualiza roles.',
+            'Supervisa sesiones activas (WEB/MÓVIL), desbloquea accesos y restablece Google Authenticator.',
             style: TextStyle(fontSize: 13, color: context.gpMuted),
           ),
           const SizedBox(height: 12),
@@ -365,6 +447,13 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                 onPressed: _openCreateAdminDialog,
               ),
               GpButton(
+                label: _showFilters ? 'Ocultar filtros' : 'Filtros avanzados',
+                variant: GpButtonVariant.outline,
+                compact: true,
+                icon: LucideIcons.slidersHorizontal,
+                onPressed: () => setState(() => _showFilters = !_showFilters),
+              ),
+              GpButton(
                 label: 'Ver clientes',
                 variant: GpButtonVariant.outline,
                 compact: true,
@@ -375,25 +464,180 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
           ),
           const SizedBox(height: 12),
           GpCard(
-            child: Row(
+            child: Column(
               children: [
-                Expanded(
-                  child: TextField(
-                    controller: _correoFilterCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Buscar por correo',
-                      hintText: 'usuario@gestopago.com',
-                      prefixIcon: Icon(LucideIcons.search, size: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _correoFilterCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Buscar por correo',
+                          hintText: '@gmail.com / @outlook.com',
+                          prefixIcon: Icon(LucideIcons.search, size: 18),
+                        ),
+                        onSubmitted: (_) => _load(0),
+                      ),
                     ),
-                    onSubmitted: (_) => _load(0),
+                    const SizedBox(width: 8),
+                    GpButton(
+                      label: 'Buscar',
+                      compact: true,
+                      onPressed: () => _load(0),
+                    ),
+                  ],
+                ),
+                if (_showFilters) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _clienteIdCtrl,
+                          keyboardType: TextInputType.number,
+                          inputFormatters: [
+                            FilteringTextInputFormatter.digitsOnly,
+                          ],
+                          decoration:
+                              const InputDecoration(labelText: 'ID Cliente'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _rolFiltro,
+                          decoration: const InputDecoration(labelText: 'Rol'),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'TODOS', child: Text('Todos')),
+                            DropdownMenuItem(
+                                value: 'ADMIN', child: Text('ADMIN')),
+                            DropdownMenuItem(
+                                value: 'CLIENTE', child: Text('CLIENTE')),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) setState(() => _rolFiltro = v);
+                          },
+                        ),
+                      ),
+                    ],
                   ),
-                ),
-                const SizedBox(width: 8),
-                GpButton(
-                  label: 'Buscar',
-                  compact: true,
-                  onPressed: () => _load(0),
-                ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _activoFiltro,
+                          decoration:
+                              const InputDecoration(labelText: 'Estado'),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'TODOS', child: Text('Todos')),
+                            DropdownMenuItem(
+                                value: 'TRUE', child: Text('Activos')),
+                            DropdownMenuItem(
+                                value: 'FALSE', child: Text('Inactivos')),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) setState(() => _activoFiltro = v);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _bloqueadoFiltro,
+                          decoration:
+                              const InputDecoration(labelText: 'Bloqueo'),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'TODOS', child: Text('Todos')),
+                            DropdownMenuItem(
+                                value: 'TRUE', child: Text('Bloqueados')),
+                            DropdownMenuItem(
+                                value: 'FALSE', child: Text('Sin bloqueo')),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) {
+                              setState(() => _bloqueadoFiltro = v);
+                            }
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _totpFiltro,
+                          decoration: const InputDecoration(labelText: '2FA QR'),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'TODOS', child: Text('Todos')),
+                            DropdownMenuItem(
+                                value: 'TRUE', child: Text('2FA OK')),
+                            DropdownMenuItem(
+                                value: 'FALSE', child: Text('Pendiente')),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) setState(() => _totpFiltro = v);
+                          },
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: DropdownButtonFormField<String>(
+                          initialValue: _sesionFiltro,
+                          decoration:
+                              const InputDecoration(labelText: 'Sesión'),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'TODOS', child: Text('Todas')),
+                            DropdownMenuItem(
+                                value: 'TRUE', child: Text('En línea')),
+                            DropdownMenuItem(
+                                value: 'FALSE', child: Text('Sin sesión')),
+                          ],
+                          onChanged: (v) {
+                            if (v != null) setState(() => _sesionFiltro = v);
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: GpButton(
+                          label: 'Aplicar filtros',
+                          compact: true,
+                          onPressed: () => _load(0),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      GpButton(
+                        label: 'Limpiar',
+                        variant: GpButtonVariant.outline,
+                        compact: true,
+                        onPressed: () {
+                          _correoFilterCtrl.clear();
+                          _clienteIdCtrl.clear();
+                          setState(() {
+                            _rolFiltro = 'TODOS';
+                            _activoFiltro = 'TODOS';
+                            _bloqueadoFiltro = 'TODOS';
+                            _totpFiltro = 'TODOS';
+                            _sesionFiltro = 'TODOS';
+                          });
+                          _load(0);
+                        },
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -435,7 +679,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                'ID ${u.id}${u.clienteId != null ? ' · Cliente #${u.clienteId}' : ''} · ${GpFormatters.accountTypeLabel(u.rol)}',
+                                'ID ${u.id}${u.clienteId != null ? ' · Cliente #${u.clienteId}' : ''} · ${u.rol}',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: context.gpMuted,
@@ -451,6 +695,27 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        GpStatusBadge(
+                          status: u.totpHabilitado
+                              ? 'ACTIVO'
+                              : 'PENDIENTE_CONCILIACION',
+                          customLabel: u.totpHabilitado
+                              ? '2FA Vinculado'
+                              : 'QR Pendiente',
+                        ),
+                        if (u.sesionActiva)
+                          GpStatusBadge(
+                            status: 'EXITOSA',
+                            customLabel:
+                                'En línea (${u.plataformaActiva ?? 'WEB'})',
+                          ),
+                      ],
+                    ),
                     if (u.fechaCreacion != null && u.fechaCreacion!.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 6),
@@ -460,13 +725,55 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                         ),
                       ),
                     const SizedBox(height: 10),
-                    GpButton(
-                      label: 'Gestionar acceso / rol',
-                      variant: GpButtonVariant.outline,
-                      compact: true,
-                      fullWidth: true,
-                      icon: LucideIcons.pencil,
-                      onPressed: () => _openEditUserDialog(u),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        if (u.bloqueado)
+                          GpButton(
+                            label: 'Desbloquear',
+                            variant: GpButtonVariant.outline,
+                            compact: true,
+                            icon: LucideIcons.unlock,
+                            isLoading: _busyAction,
+                            onPressed: () => _quickUpdate(
+                              u,
+                              desbloquear: true,
+                              okTitle: 'Usuario desbloqueado',
+                            ),
+                          ),
+                        if (u.sesionActiva)
+                          GpButton(
+                            label: 'Cerrar sesión',
+                            variant: GpButtonVariant.outline,
+                            compact: true,
+                            icon: LucideIcons.logOut,
+                            isLoading: _busyAction,
+                            onPressed: () => _quickUpdate(
+                              u,
+                              forzarCierreSesion: true,
+                              okTitle: 'Sesión remota cerrada',
+                            ),
+                          ),
+                        GpButton(
+                          label: 'Reset QR 2FA',
+                          variant: GpButtonVariant.outline,
+                          compact: true,
+                          icon: LucideIcons.qrCode,
+                          isLoading: _busyAction,
+                          onPressed: () => _quickUpdate(
+                            u,
+                            resetear2fa: true,
+                            okTitle: '2FA restablecido (pedirá nuevo QR)',
+                          ),
+                        ),
+                        GpButton(
+                          label: 'Editar',
+                          compact: true,
+                          icon: LucideIcons.pencil,
+                          onPressed: () => _openEditUserDialog(u),
+                        ),
+                      ],
                     ),
                   ],
                 ),

@@ -8,6 +8,7 @@ import '../../../core/theme/gp_theme.dart';
 import '../../../core/validation/validators.dart';
 import '../../../shared/models/api_models.dart';
 import '../../../shared/utils/formatters.dart';
+import '../../../shared/utils/receipt_pdf_service.dart';
 import '../../../shared/widgets/gp_alert.dart';
 import '../../../shared/widgets/gp_badge.dart';
 import '../../../shared/widgets/gp_button.dart';
@@ -25,12 +26,33 @@ class AdminAccountsScreen extends StatefulWidget {
 }
 
 class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
+  int _tab = 0; // 0 = Cuentas, 1 = Auditoría Depósitos
+  bool _showFilters = false;
+
+  // Cuentas
   final _numFilterCtrl = TextEditingController();
+  final _titularCtrl = TextEditingController();
+  final _clienteIdCtrl = TextEditingController();
+  final _saldoMinCtrl = TextEditingController();
+  final _saldoMaxCtrl = TextEditingController();
+  String _estatusFiltro = 'TODOS';
+  String _ordenCuentas = 'RECIENTES';
   List<CuentaModel> _accounts = [];
   int _page = 0;
   int _totalPages = 0;
+  int _totalElements = 0;
   bool _loading = true;
+  bool _busyToggle = false;
   String? _errorMsg;
+
+  // Depósitos
+  final _depCuentaCtrl = TextEditingController();
+  final _depBusquedaCtrl = TextEditingController();
+  final _depMinCtrl = TextEditingController();
+  final _depMaxCtrl = TextEditingController();
+  HistorialDepositosResponseModel? _depRes;
+  int _depPage = 0;
+  bool _depLoading = false;
 
   @override
   void initState() {
@@ -41,6 +63,14 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
   @override
   void dispose() {
     _numFilterCtrl.dispose();
+    _titularCtrl.dispose();
+    _clienteIdCtrl.dispose();
+    _saldoMinCtrl.dispose();
+    _saldoMaxCtrl.dispose();
+    _depCuentaCtrl.dispose();
+    _depBusquedaCtrl.dispose();
+    _depMinCtrl.dispose();
+    _depMaxCtrl.dispose();
     super.dispose();
   }
 
@@ -50,8 +80,17 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
       _errorMsg = null;
     });
     try {
+      final cliId = int.tryParse(_clienteIdCtrl.text.trim());
+      final sMin = double.tryParse(_saldoMinCtrl.text.trim());
+      final sMax = double.tryParse(_saldoMaxCtrl.text.trim());
       final res = await context.read<AdminApi>().searchAccounts(
             numeroCuenta: _numFilterCtrl.text,
+            titular: _titularCtrl.text,
+            clienteId: cliId,
+            estatus: _estatusFiltro,
+            saldoMin: sMin,
+            saldoMax: sMax,
+            ordenarPor: _ordenCuentas,
             page: page,
             size: 15,
           );
@@ -60,6 +99,7 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
         _accounts = res.contenido;
         _page = res.paginaActual;
         _totalPages = res.totalPaginas;
+        _totalElements = res.totalElementos;
       });
     } catch (e) {
       if (!mounted) return;
@@ -68,6 +108,7 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
         setState(() {
           _accounts = [];
           _totalPages = 0;
+          _totalElements = 0;
         });
       } else {
         setState(() {
@@ -77,6 +118,62 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
       }
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadDeposits(int page) async {
+    setState(() => _depLoading = true);
+    try {
+      final minVal = double.tryParse(_depMinCtrl.text.trim());
+      final maxVal = double.tryParse(_depMaxCtrl.text.trim());
+      final res = await context.read<AdminApi>().getGlobalDeposits({
+        if (_depCuentaCtrl.text.trim().isNotEmpty)
+          'numeroCuenta': _depCuentaCtrl.text.trim(),
+        if (_depBusquedaCtrl.text.trim().isNotEmpty)
+          'busqueda': _depBusquedaCtrl.text.trim(),
+        'montoMin': ?minVal,
+        'montoMax': ?maxVal,
+        'ordenarPor': 'FECHA_DESC',
+        'page': page,
+        'size': 15,
+      });
+      if (!mounted) return;
+      setState(() {
+        _depRes = res;
+        _depPage = res.pagina.paginaActual;
+      });
+    } catch (e) {
+      if (mounted) {
+        GpToast.danger(
+          context,
+          'Error al cargar depósitos',
+          detail: extractApiError(e).message,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _depLoading = false);
+    }
+  }
+
+  Future<void> _quickToggleStatus(CuentaModel account) async {
+    final nextStatus = account.estatus == 'ACTIVA' ? 'BLOQUEADA' : 'ACTIVA';
+    setState(() => _busyToggle = true);
+    try {
+      await context.read<AdminApi>().updateAccount(
+            numeroCuenta: account.numeroCuenta,
+            estatus: nextStatus,
+          );
+      if (!mounted) return;
+      GpToast.success(context, 'Cuenta $nextStatus',
+          detail: account.numeroCuenta);
+      await _load(_page);
+    } catch (e) {
+      if (mounted) {
+        GpToast.danger(context, 'Error al cambiar estatus',
+            detail: extractApiError(e).message);
+      }
+    } finally {
+      if (mounted) setState(() => _busyToggle = false);
     }
   }
 
@@ -120,7 +217,9 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
               onPressed: () async {
                 final id = int.tryParse(clienteIdCtrl.text.trim());
                 if (id == null || id <= 0) {
-                  setModalState(() => err = 'Ingresa un clienteId numérico válido.');
+                  setModalState(
+                    () => err = 'Ingresa un clienteId numérico válido.',
+                  );
                   return;
                 }
                 setModalState(() {
@@ -217,7 +316,8 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
               compact: true,
               isLoading: submitting,
               onPressed: () async {
-                final valErr = GpValidators.validateDepositAmount(montoCtrl.text);
+                final valErr =
+                    GpValidators.validateDepositAmount(montoCtrl.text);
                 if (valErr != null) {
                   setModalState(() => err = valErr);
                   return;
@@ -261,7 +361,7 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
 
   Future<void> _openAdjustDialog(CuentaModel account) async {
     final saldoCtrl = TextEditingController(
-      text: account.saldo.toStringAsFixed(2),
+      text: GpValidators.formatThousandsInput(account.saldo.toStringAsFixed(2)),
     );
     String estatus = account.estatus;
     String? err;
@@ -358,7 +458,7 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
   @override
   Widget build(BuildContext context) {
     return RefreshIndicator(
-      onRefresh: () => _load(_page),
+      onRefresh: () => _tab == 0 ? _load(_page) : _loadDeposits(_depPage),
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -368,9 +468,9 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  'Cuentas Bancarias',
+                  'Cuentas y Depósitos',
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: 19,
                     fontWeight: FontWeight.w800,
                     color: context.gpForeground,
                   ),
@@ -384,153 +484,531 @@ class _AdminAccountsScreenState extends State<AdminAccountsScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 4),
-          Text(
-            'Administra saldos, bloqueos y aperturas de cuentas para cualquier cliente.',
-            style: TextStyle(fontSize: 13, color: context.gpMuted),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: GpButton(
+                  label: 'Cuentas ($_totalElements)',
+                  variant:
+                      _tab == 0 ? GpButtonVariant.primary : GpButtonVariant.outline,
+                  compact: true,
+                  onPressed: () {
+                    setState(() => _tab = 0);
+                    _load(0);
+                  },
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: GpButton(
+                  label: 'Auditoría Depósitos',
+                  variant:
+                      _tab == 1 ? GpButtonVariant.primary : GpButtonVariant.outline,
+                  compact: true,
+                  onPressed: () {
+                    setState(() => _tab = 1);
+                    if (_depRes == null) _loadDeposits(0);
+                  },
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
-          GpCard(
-            child: Row(
+          if (_tab == 0)
+            ..._buildAccountsBody()
+          else
+            ..._buildDepositsBody(),
+        ],
+      ),
+    );
+  }
+
+  List<Widget> _buildAccountsBody() {
+    return [
+      GpCard(
+        child: Column(
+          children: [
+            Row(
               children: [
                 Expanded(
                   child: TextField(
                     controller: _numFilterCtrl,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                      labelText: 'Número de cuenta',
-                      hintText: '10 dígitos',
+                      labelText: 'Número de cuenta (parcial)',
+                      hintText: 'Ej. 5734...',
                       prefixIcon: Icon(LucideIcons.search, size: 18),
                     ),
                     onSubmitted: (_) => _load(0),
                   ),
                 ),
+                IconButton(
+                  tooltip: 'Filtros avanzados',
+                  icon: Icon(
+                    LucideIcons.slidersHorizontal,
+                    color: _showFilters ? GpColors.accent : context.gpMuted,
+                  ),
+                  onPressed: () => setState(() => _showFilters = !_showFilters),
+                ),
+              ],
+            ),
+            if (_showFilters) ...[
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _titularCtrl,
+                      decoration: const InputDecoration(
+                          labelText: 'Titular o correo'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _clienteIdCtrl,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration:
+                          const InputDecoration(labelText: 'ID Cliente'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _estatusFiltro,
+                      decoration: const InputDecoration(labelText: 'Estatus'),
+                      items: [
+                        const DropdownMenuItem(
+                            value: 'TODOS', child: Text('Todos')),
+                        ...GpValidators.estatusCuentaOptions.map(
+                          (o) => DropdownMenuItem(
+                              value: o.id, child: Text(o.label)),
+                        ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _estatusFiltro = v);
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _ordenCuentas,
+                      decoration: const InputDecoration(labelText: 'Ordenar'),
+                      items: const [
+                        DropdownMenuItem(
+                            value: 'RECIENTES', child: Text('Recientes')),
+                        DropdownMenuItem(
+                            value: 'SALDO_DESC', child: Text('Mayor saldo')),
+                        DropdownMenuItem(
+                            value: 'SALDO_ASC', child: Text('Menor saldo')),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _ordenCuentas = v);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _saldoMinCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Saldo mín.'),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: _saldoMaxCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(labelText: 'Saldo máx.'),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: GpButton(
+                    label: 'Buscar',
+                    compact: true,
+                    icon: LucideIcons.search,
+                    onPressed: () => _load(0),
+                  ),
+                ),
                 const SizedBox(width: 8),
                 GpButton(
-                  label: 'Buscar',
+                  label: 'Limpiar',
+                  variant: GpButtonVariant.outline,
                   compact: true,
-                  onPressed: () => _load(0),
+                  onPressed: () {
+                    _numFilterCtrl.clear();
+                    _titularCtrl.clear();
+                    _clienteIdCtrl.clear();
+                    _saldoMinCtrl.clear();
+                    _saldoMaxCtrl.clear();
+                    setState(() {
+                      _estatusFiltro = 'TODOS';
+                      _ordenCuentas = 'RECIENTES';
+                    });
+                    _load(0);
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+      if (_errorMsg != null) ...[
+        const SizedBox(height: 12),
+        GpAlert(message: _errorMsg!, type: GpAlertType.warning),
+      ],
+      const SizedBox(height: 12),
+      if (_loading)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 40),
+          child: GpLoadingView(message: 'Cargando cuentas...'),
+        )
+      else if (_accounts.isEmpty)
+        const GpEmptyState(
+          icon: LucideIcons.wallet,
+          title: 'Sin cuentas',
+          description: 'No se encontraron cuentas con ese criterio.',
+        )
+      else ...[
+        for (final acc in _accounts) ...[
+          GpCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            acc.numeroCuenta,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w800,
+                              fontFamily: 'monospace',
+                              color: context.gpForeground,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            '${acc.nombreCliente} · Cliente #${acc.clienteId}',
+                            style:
+                                TextStyle(fontSize: 12, color: context.gpMuted),
+                          ),
+                        ],
+                      ),
+                    ),
+                    GpStatusBadge(status: acc.estatus),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  GpFormatters.currency(acc.saldo),
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                    color: context.gpForeground,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    GpButton(
+                      label: 'Abonar',
+                      compact: true,
+                      icon: LucideIcons.arrowDownToLine,
+                      onPressed: acc.estatus == 'ACTIVA'
+                          ? () => _openDepositDialog(acc)
+                          : null,
+                    ),
+                    GpButton(
+                      label: 'Ajustar',
+                      variant: GpButtonVariant.outline,
+                      compact: true,
+                      icon: LucideIcons.settings2,
+                      onPressed: () => _openAdjustDialog(acc),
+                    ),
+                    GpButton(
+                      label: acc.estatus == 'ACTIVA' ? 'Bloquear' : 'Activar',
+                      variant: GpButtonVariant.outline,
+                      compact: true,
+                      icon: acc.estatus == 'ACTIVA'
+                          ? LucideIcons.lock
+                          : LucideIcons.unlock,
+                      isLoading: _busyToggle,
+                      onPressed: () => _quickToggleStatus(acc),
+                    ),
+                    GpButton(
+                      label: 'Depósitos',
+                      variant: GpButtonVariant.ghost,
+                      compact: true,
+                      onPressed: () {
+                        _depCuentaCtrl.text = acc.numeroCuenta;
+                        setState(() => _tab = 1);
+                        _loadDeposits(0);
+                      },
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-          if (_errorMsg != null) ...[
-            const SizedBox(height: 12),
-            GpAlert(message: _errorMsg!, type: GpAlertType.warning),
+          const SizedBox(height: 10),
+        ],
+        if (_totalPages > 1)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              GpButton(
+                label: 'Anterior',
+                variant: GpButtonVariant.outline,
+                compact: true,
+                onPressed: _page > 0 ? () => _load(_page - 1) : null,
+              ),
+              Text(
+                'Página ${_page + 1} de $_totalPages',
+                style: TextStyle(fontSize: 12.5, color: context.gpMuted),
+              ),
+              GpButton(
+                label: 'Siguiente',
+                variant: GpButtonVariant.outline,
+                compact: true,
+                onPressed:
+                    _page + 1 < _totalPages ? () => _load(_page + 1) : null,
+              ),
+            ],
+          ),
+      ],
+    ];
+  }
+
+  List<Widget> _buildDepositsBody() {
+    final res = _depRes;
+    final items = res?.pagina.contenido ?? [];
+    final totalPages = res?.pagina.totalPaginas ?? 0;
+
+    return [
+      if (res != null)
+        GpCard(
+          backgroundColor: GpColors.darkSurface,
+          borderColor: GpColors.darkBorder,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'TOTAL DEPOSITADO (FILTRO)',
+                style: TextStyle(fontSize: 10.5, color: GpColors.darkMuted),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                GpFormatters.currency(res.totalDepositado),
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                  color: GpColors.accent,
+                ),
+              ),
+              Text(
+                '${res.totalOperaciones} abonos · Promedio: ${GpFormatters.currency(res.promedioDeposito)}',
+                style: const TextStyle(fontSize: 12, color: GpColors.darkMuted),
+              ),
+            ],
+          ),
+        ),
+      const SizedBox(height: 10),
+      GpCard(
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _depCuentaCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Cuenta'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _depBusquedaCtrl,
+                    decoration:
+                        const InputDecoration(labelText: 'Folio o concepto'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _depMinCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Monto mín.'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: TextField(
+                    controller: _depMaxCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Monto máx.'),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: GpButton(
+                    label: 'Filtrar depósitos',
+                    compact: true,
+                    icon: LucideIcons.search,
+                    onPressed: () => _loadDeposits(0),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                GpButton(
+                  label: 'Limpiar',
+                  variant: GpButtonVariant.outline,
+                  compact: true,
+                  onPressed: () {
+                    _depCuentaCtrl.clear();
+                    _depBusquedaCtrl.clear();
+                    _depMinCtrl.clear();
+                    _depMaxCtrl.clear();
+                    _loadDeposits(0);
+                  },
+                ),
+              ],
+            ),
           ],
-          const SizedBox(height: 12),
-          if (_loading)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 40),
-              child: GpLoadingView(message: 'Cargando cuentas...'),
-            )
-          else if (_accounts.isEmpty)
-            const GpEmptyState(
-              icon: LucideIcons.wallet,
-              title: 'Sin cuentas',
-              description: 'No se encontraron cuentas con ese criterio.',
-            )
-          else ...[
-            for (final acc in _accounts) ...[
-              GpCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+        ),
+      ),
+      const SizedBox(height: 12),
+      if (_depLoading)
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 40),
+          child: GpLoadingView(message: 'Cargando depósitos...'),
+        )
+      else if (items.isEmpty)
+        const GpEmptyState(
+          icon: LucideIcons.arrowDownToLine,
+          title: 'Sin depósitos',
+          description: 'No hay abonos registrados con estos filtros.',
+        )
+      else ...[
+        for (final dep in items) ...[
+          GpCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                acc.numeroCuenta,
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                  fontFamily: 'monospace',
-                                  color: context.gpForeground,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                '${acc.nombreCliente} · Cliente #${acc.clienteId}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: context.gpMuted,
-                                ),
-                              ),
-                            ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            dep.folio,
+                            style: TextStyle(
+                              fontFamily: 'monospace',
+                              fontWeight: FontWeight.w800,
+                              color: context.gpForeground,
+                            ),
                           ),
-                        ),
-                        GpStatusBadge(status: acc.estatus),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Text(
-                      GpFormatters.currency(acc.saldo),
-                      style: TextStyle(
-                        fontSize: 22,
-                        fontWeight: FontWeight.w900,
-                        color: context.gpForeground,
+                          Text(
+                            'Cta ${dep.numeroCuenta} · ${dep.nombreTitular ?? dep.correoTitular ?? ''}',
+                            style:
+                                TextStyle(fontSize: 12, color: context.gpMuted),
+                          ),
+                        ],
                       ),
                     ),
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: GpButton(
-                            label: 'Abonar',
-                            compact: true,
-                            icon: LucideIcons.arrowDownToLine,
-                            onPressed: acc.estatus == 'ACTIVA'
-                                ? () => _openDepositDialog(acc)
-                                : null,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: GpButton(
-                            label: 'Ajustar',
-                            variant: GpButtonVariant.outline,
-                            compact: true,
-                            icon: LucideIcons.settings2,
-                            onPressed: () => _openAdjustDialog(acc),
-                          ),
-                        ),
-                      ],
+                    Text(
+                      '+${GpFormatters.currency(dep.monto)}',
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: GpColors.success,
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 10),
-            ],
-            if (_totalPages > 1)
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  GpButton(
-                    label: 'Anterior',
-                    variant: GpButtonVariant.outline,
-                    compact: true,
-                    onPressed: _page > 0 ? () => _load(_page - 1) : null,
-                  ),
-                  Text(
-                    'Página ${_page + 1} de $_totalPages',
-                    style: TextStyle(fontSize: 12.5, color: context.gpMuted),
-                  ),
-                  GpButton(
-                    label: 'Siguiente',
-                    variant: GpButtonVariant.outline,
-                    compact: true,
-                    onPressed:
-                        _page + 1 < _totalPages ? () => _load(_page + 1) : null,
-                  ),
-                ],
-              ),
-          ],
+                const SizedBox(height: 6),
+                Text(
+                  '${dep.concepto ?? GpFormatters.depositOriginLabel(dep.origen)} · ${GpFormatters.dateTime(dep.fechaDeposito)}',
+                  style: TextStyle(fontSize: 11.5, color: context.gpMuted),
+                ),
+                const SizedBox(height: 8),
+                GpButton(
+                  label: 'Compartir comprobante PDF',
+                  variant: GpButtonVariant.outline,
+                  compact: true,
+                  fullWidth: true,
+                  icon: LucideIcons.fileDown,
+                  onPressed: () async {
+                    final file = await ReceiptPdfService.shareDepositPdf(dep);
+                    if (mounted) {
+                      GpToast.success(context, 'PDF generado', detail: file);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 10),
         ],
-      ),
-    );
+        if (totalPages > 1)
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              GpButton(
+                label: 'Anterior',
+                variant: GpButtonVariant.outline,
+                compact: true,
+                onPressed: _depPage > 0 ? () => _loadDeposits(_depPage - 1) : null,
+              ),
+              Text(
+                'Página ${_depPage + 1} de $totalPages',
+                style: TextStyle(fontSize: 12.5, color: context.gpMuted),
+              ),
+              GpButton(
+                label: 'Siguiente',
+                variant: GpButtonVariant.outline,
+                compact: true,
+                onPressed: _depPage + 1 < totalPages
+                    ? () => _loadDeposits(_depPage + 1)
+                    : null,
+              ),
+            ],
+          ),
+      ],
+    ];
   }
 }
