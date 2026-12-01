@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import '../../shared/models/api_models.dart';
 import '../../modules/auth/data/auth_api.dart';
 import '../network/api_client.dart';
+import '../network/api_error.dart';
 import '../security/biometric_service.dart';
 import '../storage/secure_storage_service.dart';
 
@@ -48,6 +49,7 @@ class AuthProvider extends ChangeNotifier {
   bool _biometricEnabled = false;
   bool _biometricAvailable = false;
   bool _isLocked = false;
+  bool _isAuthenticatingBiometrics = false;
   DateTime? _pausedAt;
   String? _sessionNotice;
 
@@ -93,7 +95,13 @@ class AuthProvider extends ChangeNotifier {
           _isLocked = true;
         }
       }
-    } catch (_) {
+    } catch (e) {
+      final info = extractApiError(e);
+      if (info.status == 401 || info.status == 403) {
+        _sessionNotice = info.message.isNotEmpty
+            ? info.message
+            : 'Tu sesión expiró o fue iniciada en otro dispositivo.';
+      }
       await secureStorage.deleteToken();
       apiClient.clearSessionToken();
       _session = null;
@@ -121,48 +129,70 @@ class AuthProvider extends ChangeNotifier {
       final data = await authApi.getSessionState();
       _session = AuthSession.fromLoginResponse(data);
       notifyListeners();
-    } catch (_) {
-      await clearLocalSession(
-        notice: 'Tu sesión expiró o fue iniciada en otro dispositivo.',
-      );
+    } catch (e) {
+      final info = extractApiError(e);
+      if (info.status == 401 || info.status == 403) {
+        await clearLocalSession(
+          notice: info.message.isNotEmpty
+              ? info.message
+              : 'Tu sesión expiró o fue iniciada en otro dispositivo.',
+        );
+      }
     }
   }
 
   void onAppPaused() {
+    if (_isAuthenticatingBiometrics) return;
     if (_session != null) {
       _pausedAt = DateTime.now();
     }
   }
 
   Future<void> onAppResumed() async {
-    if (_session == null) return;
+    if (_session == null || _isAuthenticatingBiometrics) return;
     if (_biometricEnabled &&
         _biometricAvailable &&
         _pausedAt != null &&
         DateTime.now().difference(_pausedAt!).inSeconds >= 10) {
       _isLocked = true;
+      _pausedAt = null;
       notifyListeners();
+      return;
     }
     _pausedAt = null;
+    if (_isLocked) return;
     await refreshSession();
   }
 
   Future<bool> unlockWithBiometrics() async {
-    final ok = await biometricService.authenticate(
-      reason: 'Desbloquea tu sesión de GestoPago',
-    );
-    if (ok) {
-      _isLocked = false;
-      notifyListeners();
+    if (_isAuthenticatingBiometrics) return false;
+    _isAuthenticatingBiometrics = true;
+    try {
+      final ok = await biometricService.authenticate(
+        reason: 'Desbloquea tu sesión de GestoPago',
+      );
+      if (ok) {
+        _isLocked = false;
+        notifyListeners();
+        await refreshSession();
+      }
+      return ok;
+    } finally {
+      _isAuthenticatingBiometrics = false;
     }
-    return ok;
   }
 
   Future<bool> setBiometricEnabled(bool enabled) async {
     if (enabled) {
-      final ok = await biometricService.authenticate(
-        reason: 'Confirma tu biometría o PIN del dispositivo para activarlo',
-      );
+      _isAuthenticatingBiometrics = true;
+      bool ok;
+      try {
+        ok = await biometricService.authenticate(
+          reason: 'Confirma tu biometría o PIN del dispositivo para activarlo',
+        );
+      } finally {
+        _isAuthenticatingBiometrics = false;
+      }
       if (!ok) return false;
     }
     _biometricEnabled = enabled;

@@ -12,6 +12,7 @@ import '../../../core/theme/gp_theme.dart';
 import '../../../core/theme/theme_provider.dart';
 import '../../../core/validation/validators.dart';
 import '../../../shared/models/api_models.dart';
+import '../../../shared/utils/formatters.dart';
 import '../../../shared/widgets/gp_alert.dart';
 import '../../../shared/widgets/gp_brand_header.dart';
 import '../../../shared/widgets/gp_button.dart';
@@ -36,22 +37,28 @@ class _LoginScreenState extends State<LoginScreen> {
 
   int _step = 1;
   bool _submitting = false;
+  bool _verifying2fa = false;
   bool _sendingBackup = false;
   bool _relinkMode = false;
+  bool _pendingForceTakeover = false;
   String? _correoError;
   String? _passwordError;
   String? _otpError;
   String? _generalError;
+  String? _conflictBanner;
+  String? _sessionNoticeBanner;
   LoginResponseModel? _challenge;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final auth = context.read<AuthProvider>();
       final notice = auth.sessionNotice;
       if (notice != null && notice.isNotEmpty) {
         auth.consumeSessionNotice();
+        setState(() => _sessionNoticeBanner = notice);
         GpToast.warning(context, 'Sesión finalizada', detail: notice);
       }
     });
@@ -73,6 +80,8 @@ class _LoginScreenState extends State<LoginScreen> {
       _correoError = cErr;
       _passwordError = pErr;
       _generalError = null;
+      _conflictBanner = null;
+      _pendingForceTakeover = false;
     });
     if (cErr != null || pErr != null) return;
 
@@ -94,6 +103,8 @@ class _LoginScreenState extends State<LoginScreen> {
         _challenge = data;
         _step = 2;
         _relinkMode = false;
+        _pendingForceTakeover = false;
+        _conflictBanner = null;
         _otpCtrl.clear();
         _otpError = null;
       });
@@ -108,7 +119,19 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  String _formatPlatformLabel(String? raw) {
+    switch ((raw ?? '').trim().toUpperCase()) {
+      case 'WEB':
+        return 'Web';
+      case 'MOVIL':
+        return 'Móvil';
+      default:
+        return 'otro dispositivo';
+    }
+  }
+
   Future<void> _submitStep2({bool forzar = false}) async {
+    if (_submitting || _verifying2fa) return;
     final otpErr = GpValidators.validateOtp6(
       _otpCtrl.text,
       label: 'código 2FA',
@@ -116,22 +139,29 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() {
       _otpError = otpErr;
       _generalError = null;
+      if (forzar) _conflictBanner = null;
     });
     if (otpErr != null || _challenge?.challengeToken == null) return;
 
-    setState(() => _submitting = true);
+    final effectiveForce = forzar || _pendingForceTakeover;
+    setState(() {
+      _verifying2fa = true;
+      _submitting = true;
+    });
     try {
       final data = await context.read<AuthApi>().verify2fa(
             challengeToken: _challenge!.challengeToken!,
             codigo2fa: _otpCtrl.text.trim(),
-            forzarCierreSesion: forzar,
-            solicitarRevincularQr: _relinkMode && !forzar,
+            forzarCierreSesion: effectiveForce,
+            solicitarRevincularQr: _relinkMode && !effectiveForce,
           );
       if (!mounted) return;
       if (data.requiere2fa && data.otpAuthUri != null && data.otpAuthUri!.isNotEmpty) {
         setState(() {
           _challenge = data;
           _relinkMode = false;
+          _pendingForceTakeover = false;
+          _conflictBanner = null;
           _otpCtrl.clear();
           _otpError = null;
         });
@@ -143,6 +173,8 @@ class _LoginScreenState extends State<LoginScreen> {
         _showQrModal(data);
         return;
       }
+      _pendingForceTakeover = false;
+      _conflictBanner = null;
       await context.read<AuthProvider>().setAuthenticatedSession(data);
       if (!mounted) return;
       GpToast.success(context, 'Sesión iniciada correctamente');
@@ -150,25 +182,61 @@ class _LoginScreenState extends State<LoginScreen> {
     } catch (e) {
       if (!mounted) return;
       final info = extractApiError(e);
-      if (info.status == 409) {
-        final plat =
-            info.detalles?['plataformaActiva']?.toString() ?? 'otro dispositivo';
+      final detalles = info.detalles;
+      final isSessionConflict = info.status == 409 &&
+          (detalles?['codigoError'] == 'SESION_ACTIVA_EXISTENTE' ||
+              detalles?['codigo'] == 'SESION_ACTIVA_EXISTENTE' ||
+              detalles?['sesionActivaDetectada'] == true ||
+              detalles?['plataformaActiva'] != null);
+
+      if (isSessionConflict) {
+        final platLabel =
+            _formatPlatformLabel(detalles?['plataformaActiva']?.toString());
+        final fechaRaw = detalles?['fechaInicioSesion']?.toString();
+        final fechaFmt = (fechaRaw != null && fechaRaw.isNotEmpty)
+            ? GpFormatters.dateTime(fechaRaw)
+            : null;
+        final horaLinea =
+            fechaFmt != null ? '\nInicio de sesión activo: $fechaFmt.' : '';
+
         final confirm = await showGpConfirmDialog(
           context: context,
-          title: 'Sesión activa en $plat',
+          title: 'Sesión activa en $platLabel',
           description:
-              '${info.message}\n\nSi continúas aquí, la sesión anterior en $plat se cerrará automáticamente.',
-          confirmLabel: 'Cerrar sesión anterior e iniciar aquí',
+              '${info.message}$horaLinea\n\nPor seguridad solo se permite una sesión simultánea. Si continúas, se cerrará la sesión en $platLabel y entrarás aquí.',
+          confirmLabel: 'Cerrar sesión en $platLabel e iniciar aquí',
+          cancelLabel: 'Cancelar',
         );
-        if (confirm && mounted) {
+        if (!mounted) return;
+        if (confirm) {
+          setState(() => _pendingForceTakeover = true);
+          _verifying2fa = false;
+          _submitting = false;
           await _submitStep2(forzar: true);
           return;
         }
+        setState(() {
+          _pendingForceTakeover = false;
+          _conflictBanner =
+              'Tu cuenta sigue activa en $platLabel. Para entrar desde este dispositivo debes cerrar la sesión de $platLabel cuando vuelvas a verificar tu código.';
+        });
+      } else if (effectiveForce) {
+        setState(() {
+          _pendingForceTakeover = true;
+          _otpCtrl.clear();
+          _generalError =
+              '${info.message} Ingresa el nuevo código vigente de 6 dígitos para cerrar la sesión anterior e iniciar aquí sin confirmar de nuevo.';
+        });
       } else {
         setState(() => _generalError = info.message);
       }
     } finally {
-      if (mounted) setState(() => _submitting = false);
+      if (mounted) {
+        setState(() {
+          _verifying2fa = false;
+          _submitting = false;
+        });
+      }
     }
   }
 
@@ -457,6 +525,14 @@ class _LoginScreenState extends State<LoginScreen> {
           'Ingresa el correo y contraseña de tu cuenta GestoPago.',
           style: TextStyle(fontSize: 12.5, color: context.gpMuted),
         ),
+        if (_sessionNoticeBanner != null) ...[
+          const SizedBox(height: 12),
+          GpAlert(
+            type: GpAlertType.warning,
+            title: 'Sesión finalizada',
+            message: _sessionNoticeBanner!,
+          ),
+        ],
         if (_generalError != null) ...[
           const SizedBox(height: 12),
           GpAlert(type: GpAlertType.danger, message: _generalError!),
@@ -560,6 +636,31 @@ class _LoginScreenState extends State<LoginScreen> {
           'Autenticando cuenta ${_challenge?.correo ?? _correoCtrl.text.trim()}',
           style: TextStyle(fontSize: 12, color: context.gpMuted),
         ),
+        if (_sessionNoticeBanner != null) ...[
+          const SizedBox(height: 12),
+          GpAlert(
+            type: GpAlertType.warning,
+            title: 'Sesión finalizada',
+            message: _sessionNoticeBanner!,
+          ),
+        ],
+        if (_conflictBanner != null) ...[
+          const SizedBox(height: 12),
+          GpAlert(
+            type: GpAlertType.warning,
+            title: 'Conflicto de sesión única',
+            message: _conflictBanner!,
+          ),
+        ],
+        if (_pendingForceTakeover && _generalError == null) ...[
+          const SizedBox(height: 12),
+          const GpAlert(
+            type: GpAlertType.info,
+            title: 'Cierre de sesión anterior pendiente',
+            message:
+                'Al ingresar tu código de 6 dígitos se cerrará automáticamente la sesión en el otro dispositivo.',
+          ),
+        ],
         if (_generalError != null) ...[
           const SizedBox(height: 12),
           GpAlert(type: GpAlertType.danger, message: _generalError!),
@@ -651,6 +752,8 @@ class _LoginScreenState extends State<LoginScreen> {
             _step = 1;
             _challenge = null;
             _relinkMode = false;
+            _pendingForceTakeover = false;
+            _conflictBanner = null;
             _generalError = null;
             _otpError = null;
             _otpCtrl.clear();
