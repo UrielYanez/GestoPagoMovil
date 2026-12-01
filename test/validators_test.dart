@@ -58,5 +58,47 @@ void main() {
       );
       expect(servicioOk, isEmpty);
     });
+
+    test('valida nombre mínimo 3 caracteres en tiempo real y catálogos de ocupación/ingreso coherentes', () {
+      expect(GpValidators.validateRequiredName('Al', 'El nombre'), contains('mínimo 3 caracteres'));
+      expect(GpValidators.validateRequiredName('Ana', 'El nombre'), isNull);
+
+      final errNombre = GpValidators.validateRegisterField(
+        'nombre',
+        nombre: 'Al',
+        segundoNombre: '',
+        apellidoPaterno: 'López',
+        apellidoMaterno: 'Pérez',
+        fechaNacimiento: '1998-04-10',
+        curp: 'MELC980410',
+        rfc: '',
+        sexo: 'MASCULINO',
+        estadoCivil: 'SOLTERO',
+        correoElectronico: 'ana@gmail.com',
+        password: 'Password1!',
+        confirmPassword: 'Password1!',
+        telefonoMovil: '5512345678',
+        telefonoAlternativo: '',
+        calle: 'Reforma',
+        numeroExterior: '10',
+        codigoPostal: '03100',
+        colonia: 'Del Valle',
+        municipio: 'Benito Juárez',
+        estado: 'CDMX',
+        ocupacion: 'Estudiante',
+        empresa: 'UNAM',
+        ingresoMensual: '15000',
+      );
+      expect(errNombre, contains('mínimo 3'));
+
+      expect(GpValidators.ocupacionOptions.length, greaterThanOrEqualTo(10));
+      for (var i = 1; i < GpValidators.ingresoMensualOptions.length; i++) {
+        final prevMax = GpValidators.ingresoMensualOptions[i - 1].max ?? 0;
+        expect(GpValidators.ingresoMensualOptions[i].min, greaterThan(prevMax));
+      }
+      expect(GpValidators.resolveIngresoMensualId(15000), '15000');
+      expect(GpValidators.resolveIngresoMensualId(42500), '42500');
+      expect(GpValidators.formatIngresoMensualRange(65000), '\$50,001 a \$80,000 MXN');
+    });
   });
 }

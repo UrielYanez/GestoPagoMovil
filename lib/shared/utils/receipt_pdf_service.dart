@@ -29,193 +29,219 @@ class ReceiptPdfService {
     final estadoLabel = _estadoLabel(tx.estadoTransaccion);
 
     doc.addPage(
-      pw.Page(
+      pw.MultiPage(
         pageFormat: PdfPageFormat.letter,
         margin: const pw.EdgeInsets.all(28),
-        build: (context) => pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          children: [
-            _buildHeader(
-              subtitle: 'Comprobante Digital de Operación',
-              folioLabel: 'FOLIO UPC: ${tx.upc.isEmpty ? 'PENDIENTE' : tx.upc}',
-              dateLabel: GpFormatters.dateTime(tx.fechaTransaccion),
+        footer: (_) => _buildFooter(),
+        build: (context) => [
+          _buildHeader(
+            subtitle: 'Comprobante Digital de Operación',
+            folioLabel: 'FOLIO UPC: ${tx.upc.isEmpty ? 'PENDIENTE' : tx.upc}',
+            dateLabel: GpFormatters.dateTime(tx.fechaTransaccion),
+          ),
+          pw.SizedBox(height: 16),
+          pw.Container(
+            padding: const pw.EdgeInsets.all(14),
+            decoration: pw.BoxDecoration(
+              color: _softBg,
+              border: pw.Border.all(color: _border),
+              borderRadius: pw.BorderRadius.circular(8),
             ),
-            pw.SizedBox(height: 16),
-            pw.Container(
-              padding: const pw.EdgeInsets.all(14),
-              decoration: pw.BoxDecoration(
-                color: _softBg,
-                border: pw.Border.all(color: _border),
-                borderRadius: pw.BorderRadius.circular(8),
-              ),
-              child: pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Expanded(
-                    child: pw.Column(
-                      crossAxisAlignment: pw.CrossAxisAlignment.start,
-                      children: [
-                        pw.Text(
-                          (tx.nombreServicio ?? 'SERVICIO GESTOPAGO')
-                              .toUpperCase(),
-                          style: pw.TextStyle(
-                            fontSize: 8.5,
-                            fontWeight: pw.FontWeight.bold,
-                            color: _muted,
-                          ),
-                        ),
-                        pw.SizedBox(height: 4),
-                        pw.Text(
-                          tx.nombreProducto ?? 'Producto #${tx.idProducto}',
-                          style: pw.TextStyle(
-                            fontSize: 15,
-                            fontWeight: pw.FontWeight.bold,
-                            color: _charcoal,
-                          ),
-                        ),
-                        pw.SizedBox(height: 4),
-                        pw.Text(
-                          tx.bandera
-                              ? 'Recarga telefónica'
-                              : 'Pago de servicio / Gift Card',
-                          style: const pw.TextStyle(fontSize: 9, color: _muted),
-                        ),
-                      ],
-                    ),
-                  ),
-                  pw.Column(
-                    crossAxisAlignment: pw.CrossAxisAlignment.end,
+            child: pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                pw.Expanded(
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
                     children: [
                       pw.Text(
-                        GpFormatters.currency(tx.monto),
+                        (tx.nombreServicio ?? 'SERVICIO GESTOPAGO')
+                            .toUpperCase(),
                         style: pw.TextStyle(
-                          fontSize: 18,
+                          fontSize: 8.5,
+                          fontWeight: pw.FontWeight.bold,
+                          color: _muted,
+                        ),
+                      ),
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        tx.nombreProducto ?? 'Producto #${tx.idProducto}',
+                        style: pw.TextStyle(
+                          fontSize: 15,
                           fontWeight: pw.FontWeight.bold,
                           color: _charcoal,
                         ),
                       ),
-                      pw.SizedBox(height: 6),
-                      pw.Container(
-                        padding: const pw.EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 4),
-                        decoration: pw.BoxDecoration(
-                          color: estadoBg,
-                          borderRadius: pw.BorderRadius.circular(6),
-                          border: pw.Border.all(color: estadoColor),
-                        ),
-                        child: pw.Text(
-                          estadoLabel,
-                          style: pw.TextStyle(
-                            fontSize: 8,
-                            fontWeight: pw.FontWeight.bold,
-                            color: estadoColor,
-                          ),
-                        ),
+                      pw.SizedBox(height: 4),
+                      pw.Text(
+                        tx.bandera
+                            ? 'Recarga telefónica'
+                            : 'Pago de servicio / Gift Card',
+                        style: const pw.TextStyle(fontSize: 9, color: _muted),
                       ),
                     ],
+                  ),
+                ),
+                pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.end,
+                  children: [
+                    pw.Text(
+                      GpFormatters.currency(tx.monto),
+                      style: pw.TextStyle(
+                        fontSize: 18,
+                        fontWeight: pw.FontWeight.bold,
+                        color: _charcoal,
+                      ),
+                    ),
+                    pw.SizedBox(height: 6),
+                    pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: pw.BoxDecoration(
+                        color: estadoBg,
+                        borderRadius: pw.BorderRadius.circular(6),
+                        border: pw.Border.all(color: estadoColor),
+                      ),
+                      child: pw.Text(
+                        estadoLabel,
+                        style: pw.TextStyle(
+                          fontSize: 8,
+                          fontWeight: pw.FontWeight.bold,
+                          color: estadoColor,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          if (tx.pinGiftCard != null && tx.pinGiftCard!.isNotEmpty) ...[
+            pw.SizedBox(height: 12),
+            pw.Container(
+              padding: const pw.EdgeInsets.all(12),
+              decoration: pw.BoxDecoration(
+                color: const PdfColor.fromInt(0xFFFFFBEB),
+                border: pw.Border.all(color: _gold),
+                borderRadius: pw.BorderRadius.circular(8),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    'CÓDIGO / PIN DE ACTIVACIÓN (GIFT CARD)',
+                    style: pw.TextStyle(
+                      fontSize: 8,
+                      fontWeight: pw.FontWeight.bold,
+                      color: const PdfColor.fromInt(0xFF92400E),
+                    ),
+                  ),
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    tx.pinGiftCard!,
+                    style: pw.TextStyle(
+                      fontSize: 13,
+                      font: pw.Font.courierBold(),
+                      color: _charcoal,
+                    ),
                   ),
                 ],
               ),
             ),
-            if (tx.pinGiftCard != null && tx.pinGiftCard!.isNotEmpty) ...[
-              pw.SizedBox(height: 12),
-              pw.Container(
-                padding: const pw.EdgeInsets.all(12),
-                decoration: pw.BoxDecoration(
-                  color: const PdfColor.fromInt(0xFFFFFBEB),
-                  border: pw.Border.all(color: _gold),
-                  borderRadius: pw.BorderRadius.circular(8),
-                ),
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      'CÓDIGO / PIN DE ACTIVACIÓN (GIFT CARD)',
-                      style: pw.TextStyle(
-                        fontSize: 8,
-                        fontWeight: pw.FontWeight.bold,
-                        color: const PdfColor.fromInt(0xFF92400E),
-                      ),
-                    ),
-                    pw.SizedBox(height: 4),
-                    pw.Text(
-                      tx.pinGiftCard!,
-                      style: pw.TextStyle(
-                        fontSize: 13,
-                        font: pw.Font.courierBold(),
-                        color: _charcoal,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            if (tx.estadoTransaccion == 'RECHAZADA') ...[
-              pw.SizedBox(height: 12),
-              pw.Container(
-                padding: const pw.EdgeInsets.all(12),
-                decoration: pw.BoxDecoration(
-                  color: const PdfColor.fromInt(0xFFFEF2F2),
-                  border: pw.Border.all(color: const PdfColor.fromInt(0xFFFCA5A5)),
-                  borderRadius: pw.BorderRadius.circular(8),
-                ),
-                child: pw.Column(
-                  crossAxisAlignment: pw.CrossAxisAlignment.start,
-                  children: [
-                    pw.Text(
-                      'MOTIVO DEL RECHAZO Y REEMBOLSO',
-                      style: pw.TextStyle(
-                        fontSize: 8.5,
-                        fontWeight: pw.FontWeight.bold,
-                        color: const PdfColor.fromInt(0xFFB91C1C),
-                      ),
-                    ),
-                    pw.SizedBox(height: 4),
-                    pw.Text(
-                      tx.mensajeRespuesta ??
-                          'La operación fue declinada por el proveedor.',
-                      style: const pw.TextStyle(fontSize: 9.5, color: _charcoal),
-                    ),
-                    pw.SizedBox(height: 4),
-                    pw.Text(
-                      'El importe retenido fue reembolsado automáticamente a tu cuenta.',
-                      style: pw.TextStyle(
-                        fontSize: 8.5,
-                        fontWeight: pw.FontWeight.bold,
-                        color: const PdfColor.fromInt(0xFF047857),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-            pw.SizedBox(height: 14),
-            _buildTable([
-              if (tx.nombreTitular != null && tx.nombreTitular!.isNotEmpty)
-                ['Titular', tx.nombreTitular!],
-              if (tx.correoTitular != null && tx.correoTitular!.isNotEmpty)
-                ['Correo titular', tx.correoTitular!],
-              ['Cuenta origen', tx.numeroCuenta],
-              ['Folio UPC', tx.upc.isEmpty ? 'N/A' : tx.upc],
-              if (tx.numAutorizacion != null && tx.numAutorizacion!.isNotEmpty)
-                ['Autorización', tx.numAutorizacion!],
-              if (tx.idTxProveedor != null && tx.idTxProveedor!.isNotEmpty)
-                ['ID Transacción Proveedor', tx.idTxProveedor!],
-              if (tx.telefono != null && tx.telefono!.isNotEmpty)
-                ['Teléfono', tx.telefono!],
-              if (tx.referencia != null && tx.referencia!.isNotEmpty)
-                ['Referencia', tx.referencia!],
-              if (tx.codigoRespuesta != null && tx.codigoRespuesta!.isNotEmpty)
-                ['Código respuesta', tx.codigoRespuesta!],
-              if (tx.nuevoSaldoCuenta != null)
-                ['Saldo posterior', GpFormatters.currency(tx.nuevoSaldoCuenta)],
-              ['Fecha y hora', GpFormatters.dateTime(tx.fechaTransaccion)],
-            ]),
-            pw.Spacer(),
-            _buildFooter(),
           ],
-        ),
+          if (tx.estadoTransaccion == 'RECHAZADA') ...[
+            pw.SizedBox(height: 12),
+            pw.Container(
+              padding: const pw.EdgeInsets.all(12),
+              decoration: pw.BoxDecoration(
+                color: const PdfColor.fromInt(0xFFFEF2F2),
+                border: pw.Border.all(color: const PdfColor.fromInt(0xFFFCA5A5)),
+                borderRadius: pw.BorderRadius.circular(8),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    'MOTIVO DEL RECHAZO Y REEMBOLSO',
+                    style: pw.TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: pw.FontWeight.bold,
+                      color: const PdfColor.fromInt(0xFFB91C1C),
+                    ),
+                  ),
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    tx.mensajeRespuesta ??
+                        'La operación fue declinada por el proveedor.',
+                    style: const pw.TextStyle(fontSize: 9.5, color: _charcoal),
+                  ),
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    'El importe retenido fue reembolsado automáticamente a tu cuenta.',
+                    style: pw.TextStyle(
+                      fontSize: 8.5,
+                      fontWeight: pw.FontWeight.bold,
+                      color: const PdfColor.fromInt(0xFF047857),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          pw.SizedBox(height: 14),
+          _buildTable([
+            if (tx.nombreTitular != null && tx.nombreTitular!.isNotEmpty)
+              ['Titular', tx.nombreTitular!],
+            if (tx.correoTitular != null && tx.correoTitular!.isNotEmpty)
+              ['Correo titular', tx.correoTitular!],
+            ['Cuenta origen', tx.numeroCuenta],
+            ['Folio UPC', tx.upc.isEmpty ? 'N/A' : tx.upc],
+            if (tx.numAutorizacion != null && tx.numAutorizacion!.isNotEmpty)
+              ['Autorización', tx.numAutorizacion!],
+            if (tx.idTxProveedor != null && tx.idTxProveedor!.isNotEmpty)
+              ['ID Transacción Proveedor', tx.idTxProveedor!],
+            if (tx.telefono != null && tx.telefono!.isNotEmpty)
+              ['Teléfono', tx.telefono!],
+            if (tx.referencia != null && tx.referencia!.isNotEmpty)
+              ['Referencia', tx.referencia!],
+            if (tx.codigoRespuesta != null && tx.codigoRespuesta!.isNotEmpty)
+              ['Código respuesta', tx.codigoRespuesta!],
+            if (tx.nuevoSaldoCuenta != null)
+              ['Saldo posterior', GpFormatters.currency(tx.nuevoSaldoCuenta)],
+            ['Fecha y hora', GpFormatters.dateTime(tx.fechaTransaccion)],
+          ]),
+          if (tx.leyendaProducto != null &&
+              tx.leyendaProducto!.trim().isNotEmpty) ...[
+            pw.SizedBox(height: 12),
+            pw.Container(
+              padding: const pw.EdgeInsets.all(12),
+              decoration: pw.BoxDecoration(
+                color: const PdfColor.fromInt(0xFFFFFBEB),
+                border: pw.Border.all(color: _gold),
+                borderRadius: pw.BorderRadius.circular(8),
+              ),
+              child: pw.Column(
+                crossAxisAlignment: pw.CrossAxisAlignment.start,
+                children: [
+                  pw.Text(
+                    'LEYENDA E INSTRUCCIONES DEL PRODUCTO',
+                    style: pw.TextStyle(
+                      fontSize: 8,
+                      fontWeight: pw.FontWeight.bold,
+                      color: const PdfColor.fromInt(0xFF92400E),
+                    ),
+                  ),
+                  pw.SizedBox(height: 4),
+                  pw.Text(
+                    tx.leyendaProducto!.trim(),
+                    style: const pw.TextStyle(fontSize: 9, color: _charcoal),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
       ),
     );
     return doc.save();

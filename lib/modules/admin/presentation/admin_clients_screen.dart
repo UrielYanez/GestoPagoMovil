@@ -544,7 +544,7 @@ class _ClientDetailSheetState extends State<_ClientDetailSheet> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Laboral: ${c.ocupacion} en ${c.empresa} (${GpFormatters.currency(c.ingresoMensual)}/mes)',
+                  'Laboral: ${c.ocupacion} en ${c.empresa} (${GpValidators.formatIngresoMensualRange(c.ingresoMensual)})',
                   style: TextStyle(fontSize: 12.5, color: context.gpMuted),
                 ),
                 const SizedBox(height: 6),
@@ -655,9 +655,9 @@ class _EditClientSheetState extends State<_EditClientSheet> {
   late final TextEditingController _correoCtrl;
   late final TextEditingController _telMovilCtrl;
   late final TextEditingController _telAltCtrl;
-  late final TextEditingController _ocupacionCtrl;
+  String _ocupacion = '';
   late final TextEditingController _empresaCtrl;
-  late final TextEditingController _ingresoCtrl;
+  String _ingresoMensualId = '';
   late final TextEditingController _calleCtrl;
   late final TextEditingController _numExtCtrl;
   late final TextEditingController _numIntCtrl;
@@ -679,13 +679,9 @@ class _EditClientSheetState extends State<_EditClientSheet> {
     _correoCtrl = TextEditingController(text: c.correoElectronico);
     _telMovilCtrl = TextEditingController(text: c.telefonoMovil);
     _telAltCtrl = TextEditingController(text: c.telefonoAlternativo ?? '');
-    _ocupacionCtrl = TextEditingController(text: c.ocupacion);
+    _ocupacion = c.ocupacion;
     _empresaCtrl = TextEditingController(text: c.empresa);
-    _ingresoCtrl = TextEditingController(
-      text: GpValidators.formatThousandsInput(
-        c.ingresoMensual.toStringAsFixed(2),
-      ),
-    );
+    _ingresoMensualId = GpValidators.resolveIngresoMensualId(c.ingresoMensual);
     _calleCtrl = TextEditingController(text: c.calle);
     _numExtCtrl = TextEditingController(text: c.numeroExterior);
     _numIntCtrl = TextEditingController(text: c.numeroInterior ?? '');
@@ -705,9 +701,7 @@ class _EditClientSheetState extends State<_EditClientSheet> {
       _correoCtrl,
       _telMovilCtrl,
       _telAltCtrl,
-      _ocupacionCtrl,
       _empresaCtrl,
-      _ingresoCtrl,
       _calleCtrl,
       _numExtCtrl,
       _numIntCtrl,
@@ -751,22 +745,22 @@ class _EditClientSheetState extends State<_EditClientSheet> {
     );
     assign(
       'ocupacion',
-      GpValidators.validateRequiredText(_ocupacionCtrl.text, 'La ocupación'),
+      GpValidators.validateRequiredText(_ocupacion, 'La ocupación'),
     );
     assign(
       'empresa',
-      GpValidators.validateRequiredText(_empresaCtrl.text, 'La empresa'),
+      GpValidators.validateRequiredText(_empresaCtrl.text, 'La empresa', minLength: 2),
     );
     assign(
       'ingresoMensual',
       GpValidators.validatePositiveNumber(
-        _ingresoCtrl.text,
-        'El ingreso mensual',
+        _ingresoMensualId,
+        'El rango de ingreso mensual',
       ),
     );
     assign(
       'calle',
-      GpValidators.validateRequiredText(_calleCtrl.text, 'La calle'),
+      GpValidators.validateRequiredText(_calleCtrl.text, 'La calle', minLength: 3),
     );
     assign(
       'numeroExterior',
@@ -810,9 +804,9 @@ class _EditClientSheetState extends State<_EditClientSheet> {
         'correoElectronico': _correoCtrl.text,
         'telefonoMovil': _telMovilCtrl.text,
         'telefonoAlternativo': _telAltCtrl.text,
-        'ocupacion': _ocupacionCtrl.text,
+        'ocupacion': _ocupacion,
         'empresa': _empresaCtrl.text,
-        'ingresoMensual': GpValidators.parseFormattedNumber(_ingresoCtrl.text),
+        'ingresoMensual': GpValidators.parseFormattedNumber(_ingresoMensualId),
         'calle': _calleCtrl.text,
         'numeroExterior': _numExtCtrl.text,
         'numeroInterior': _numIntCtrl.text,
@@ -891,19 +885,50 @@ class _EditClientSheetState extends State<_EditClientSheet> {
               keyboardType: TextInputType.phone,
             ),
             const SizedBox(height: 10),
-            _field(_ocupacionCtrl, 'Ocupación *', _errors['ocupacion']),
+            DropdownButtonFormField<String>(
+              initialValue: _ocupacion.isEmpty ? null : _ocupacion,
+              isExpanded: true,
+              decoration: InputDecoration(
+                labelText: 'Ocupación *',
+                errorText: _errors['ocupacion'],
+              ),
+              items: (_ocupacion.isNotEmpty &&
+                      !GpValidators.ocupacionOptions
+                          .any((o) => o.id == _ocupacion)
+                  ? [
+                      SelectOption(_ocupacion, _ocupacion),
+                      ...GpValidators.ocupacionOptions,
+                    ]
+                  : GpValidators.ocupacionOptions)
+                  .map(
+                    (o) => DropdownMenuItem(
+                      value: o.id,
+                      child: Text(o.label, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) => setState(() => _ocupacion = v ?? ''),
+            ),
             const SizedBox(height: 10),
             _field(_empresaCtrl, 'Empresa *', _errors['empresa']),
             const SizedBox(height: 10),
-            TextField(
-              controller: _ingresoCtrl,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [ThousandsCommaInputFormatter()],
+            DropdownButtonFormField<String>(
+              initialValue:
+                  _ingresoMensualId.isEmpty ? null : _ingresoMensualId,
+              isExpanded: true,
               decoration: InputDecoration(
                 labelText: 'Ingreso mensual (MXN) *',
                 errorText: _errors['ingresoMensual'],
               ),
+              items: GpValidators.ingresoMensualOptions
+                  .map(
+                    (o) => DropdownMenuItem(
+                      value: o.id,
+                      child: Text(o.label, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (v) => setState(() => _ingresoMensualId = v ?? ''),
             ),
             const SizedBox(height: 10),
             _field(_calleCtrl, 'Calle *', _errors['calle']),
