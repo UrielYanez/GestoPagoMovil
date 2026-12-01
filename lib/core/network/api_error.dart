@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:dio/dio.dart';
 
 class ApiErrorInfo implements Exception {
@@ -23,7 +24,16 @@ ApiErrorInfo extractApiError(Object error) {
   }
   if (error is DioException) {
     final status = error.response?.statusCode ?? 0;
-    final data = error.response?.data;
+    dynamic data = error.response?.data;
+
+    if (data is String && data.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(data);
+        if (decoded is Map) {
+          data = decoded;
+        }
+      } catch (_) {}
+    }
 
     if (data is Map) {
       final msg = data['mensaje']?.toString().trim().isNotEmpty == true
