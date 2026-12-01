@@ -6,6 +6,19 @@ class SelectOption {
   const SelectOption(this.id, this.label);
 }
 
+class IncomeRangeOption {
+  final String id;
+  final String label;
+  final double min;
+  final double? max;
+  const IncomeRangeOption({
+    required this.id,
+    required this.label,
+    required this.min,
+    this.max,
+  });
+}
+
 class PasswordRuleCheck {
   final String label;
   final bool met;
@@ -50,6 +63,91 @@ class GpValidators {
   static const List<SelectOption> paisOptions = [
     SelectOption('MEXICO', 'México'),
   ];
+
+  static const List<SelectOption> ocupacionOptions = [
+    SelectOption('Estudiante', 'Estudiante'),
+    SelectOption('Empleado(a) sector privado', 'Empleado(a) sector privado'),
+    SelectOption('Empleado(a) sector público', 'Empleado(a) sector público'),
+    SelectOption(
+      'Profesionista independiente / Freelance',
+      'Profesionista independiente / Freelance',
+    ),
+    SelectOption('Comerciante / Negocio propio', 'Comerciante / Negocio propio'),
+    SelectOption('Empresario(a)', 'Empresario(a)'),
+    SelectOption('Docente / Investigador(a)', 'Docente / Investigador(a)'),
+    SelectOption('Personal de salud', 'Personal de salud'),
+    SelectOption('Ingeniero(a) / Tecnología', 'Ingeniero(a) / Tecnología'),
+    SelectOption(
+      'Técnico / Oficio especializado',
+      'Técnico / Oficio especializado',
+    ),
+    SelectOption('Hogar', 'Hogar'),
+    SelectOption('Jubilado(a) / Pensionado(a)', 'Jubilado(a) / Pensionado(a)'),
+    SelectOption('Otro', 'Otro'),
+  ];
+
+  static const List<IncomeRangeOption> ingresoMensualOptions = [
+    IncomeRangeOption(
+      id: '5000',
+      label: 'Menos de \$5,000 MXN',
+      min: 0,
+      max: 5000,
+    ),
+    IncomeRangeOption(
+      id: '10000',
+      label: '\$5,001 a \$10,000 MXN',
+      min: 5000.01,
+      max: 10000,
+    ),
+    IncomeRangeOption(
+      id: '15000',
+      label: '\$10,001 a \$20,000 MXN',
+      min: 10000.01,
+      max: 20000,
+    ),
+    IncomeRangeOption(
+      id: '27500',
+      label: '\$20,001 a \$35,000 MXN',
+      min: 20000.01,
+      max: 35000,
+    ),
+    IncomeRangeOption(
+      id: '42500',
+      label: '\$35,001 a \$50,000 MXN',
+      min: 35000.01,
+      max: 50000,
+    ),
+    IncomeRangeOption(
+      id: '65000',
+      label: '\$50,001 a \$80,000 MXN',
+      min: 50000.01,
+      max: 80000,
+    ),
+    IncomeRangeOption(
+      id: '100000',
+      label: 'Más de \$80,000 MXN',
+      min: 80000.01,
+      max: null,
+    ),
+  ];
+
+  static String resolveIngresoMensualId(double? amount) {
+    if (amount == null || !amount.isFinite || amount <= 0) return '';
+    for (final opt in ingresoMensualOptions) {
+      if (amount >= opt.min && (opt.max == null || amount <= opt.max!)) {
+        return opt.id;
+      }
+    }
+    return ingresoMensualOptions.last.id;
+  }
+
+  static String formatIngresoMensualRange(double? amount) {
+    final id = resolveIngresoMensualId(amount);
+    for (final opt in ingresoMensualOptions) {
+      if (opt.id == id) return opt.label;
+    }
+    return '—';
+  }
 
   static const List<SelectOption> estatusCuentaOptions = [
     SelectOption('ACTIVA', 'Activa'),
@@ -131,11 +229,11 @@ class GpValidators {
   static String? validateRequiredName(String value, String label) {
     final v = value.trim();
     if (v.isEmpty) return '$label es obligatorio.';
-    if (v.length < 2 || v.length > 50) {
-      return '$label debe tener entre 2 y 50 caracteres.';
-    }
     if (!regexLetras.hasMatch(v)) {
-      return '$label solo puede contener letras y espacios.';
+      return '$label: solo letras y espacios.';
+    }
+    if (v.length < 3 || v.length > 50) {
+      return '$label: mínimo 3 caracteres (máx. 50).';
     }
     return null;
   }
@@ -143,16 +241,18 @@ class GpValidators {
   static String? validateOptionalName(String? value, String label) {
     if (value == null || value.trim().isEmpty) return null;
     final v = value.trim();
-    if (v.length > 50) return '$label no puede exceder los 50 caracteres.';
     if (!regexLetras.hasMatch(v)) {
-      return '$label solo puede contener letras y espacios.';
+      return '$label: solo letras y espacios.';
+    }
+    if (v.length < 3 || v.length > 50) {
+      return '$label: mínimo 3 caracteres si se ingresa.';
     }
     return null;
   }
 
   static String? validateBirthDateAdult(String dateStr) {
     final v = dateStr.trim();
-    if (v.isEmpty) return 'La fecha de nacimiento es obligatoria.';
+    if (v.isEmpty) return 'Ingresa tu fecha de nacimiento.';
     final parts = v.split('-').map(int.tryParse).toList();
     if (parts.length != 3 || parts.any((e) => e == null)) {
       return 'Formato de fecha inválido.';
@@ -164,31 +264,33 @@ class GpValidators {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     if (!birth.isBefore(today)) {
-      return 'La fecha de nacimiento debe ser en el pasado.';
+      return 'Debe ser una fecha pasada.';
     }
     var age = today.year - birth.year;
     final monthDiff = today.month - birth.month;
     if (monthDiff < 0 || (monthDiff == 0 && today.day < birth.day)) {
       age--;
     }
-    if (age < 18) return 'Debes ser mayor de edad (18 años o más).';
+    if (age < 18) return 'Debes ser mayor de edad (+18 años).';
     return null;
   }
 
   static String? validateCurp(String value) {
     final v = value.trim().toUpperCase();
-    if (v.isEmpty) return 'La CURP es obligatoria.';
+    if (v.isEmpty) return 'La CURP es obligatoria (18 caracteres).';
+    if (v.length < 18) return 'CURP incompleta (${v.length}/18 caracteres).';
     if (!regexCurp.hasMatch(v)) {
-      return 'El formato de la CURP es inválido (18 caracteres oficiales).';
+      return 'Estructura de CURP oficial inválida.';
     }
     return null;
   }
 
   static String? validateRfc(String value) {
     final v = value.trim().toUpperCase();
-    if (v.isEmpty) return 'El RFC es obligatorio.';
+    if (v.isEmpty) return 'El RFC es obligatorio (12 o 13 caracteres).';
+    if (v.length < 12) return 'RFC incompleto (${v.length}/13 caracteres).';
     if (!regexRfc.hasMatch(v)) {
-      return 'El formato del RFC es inválido (12 o 13 caracteres).';
+      return 'Estructura de RFC con homoclave inválida.';
     }
     return null;
   }
@@ -196,9 +298,9 @@ class GpValidators {
   static String? validateEmail(String value) {
     final v = value.trim();
     if (v.isEmpty) return 'El correo electrónico es obligatorio.';
-    if (v.length > 100) return 'El correo no puede exceder los 100 caracteres.';
+    if (v.length > 100) return 'Máximo 100 caracteres.';
     if (!regexEmail.hasMatch(v)) {
-      return 'Debe tener un formato de correo electrónico válido.';
+      return 'Ingresa un correo válido (ej. usuario@gmail.com).';
     }
     return null;
   }
@@ -206,32 +308,186 @@ class GpValidators {
   static String? validatePassword(String value) {
     if (value.isEmpty) return 'La contraseña es obligatoria.';
     if (!regexPassword.hasMatch(value)) {
-      return 'Mínimo 8 caracteres, una mayúscula, una minúscula, un número y un carácter especial (@#\$%^&+=!_-).';
+      return 'Debe cumplir las 5 reglas de seguridad abajo.';
     }
     return null;
   }
 
   static String? validatePhone10(String value, {bool required = true}) {
     final v = value.trim();
-    if (v.isEmpty) return required ? 'El teléfono móvil es obligatorio.' : null;
-    if (!regexTelefono10.hasMatch(v)) {
-      return 'El teléfono debe contener exactamente 10 dígitos numéricos.';
+    if (v.isEmpty) {
+      return required ? 'El teléfono es obligatorio (10 dígitos).' : null;
+    }
+    if (v.length < 10 || !regexTelefono10.hasMatch(v)) {
+      return 'Teléfono incompleto (${v.length}/10 dígitos).';
     }
     return null;
   }
 
   static String? validateCodigoPostal(String value) {
     final v = value.trim();
-    if (v.isEmpty) return 'El código postal es obligatorio.';
-    if (!regexCp5.hasMatch(v)) {
-      return 'El código postal debe contener exactamente 5 dígitos.';
+    if (v.isEmpty) return 'El código postal es obligatorio (5 dígitos).';
+    if (v.length < 5 || !regexCp5.hasMatch(v)) {
+      return 'Código postal incompleto (${v.length}/5 dígitos).';
     }
     return null;
   }
 
-  static String? validateRequiredText(String value, String label) {
-    if (value.trim().isEmpty) return '$label es obligatorio.';
+  static String? validateRequiredText(
+    String value,
+    String label, {
+    int minLength = 1,
+  }) {
+    final v = value.trim();
+    if (v.isEmpty) return '$label es obligatorio.';
+    if (minLength > 1 && v.length < minLength) {
+      return '$label: mínimo $minLength caracteres.';
+    }
     return null;
+  }
+
+  static String? validateRegisterField(
+    String field, {
+    required String nombre,
+    required String segundoNombre,
+    required String apellidoPaterno,
+    required String apellidoMaterno,
+    required String fechaNacimiento,
+    required String curp,
+    required String rfc,
+    required String sexo,
+    required String estadoCivil,
+    required String correoElectronico,
+    required String password,
+    required String confirmPassword,
+    required String telefonoMovil,
+    required String telefonoAlternativo,
+    required String calle,
+    required String numeroExterior,
+    required String codigoPostal,
+    required String colonia,
+    required String municipio,
+    required String estado,
+    required String ocupacion,
+    required String empresa,
+    required String ingresoMensual,
+  }) {
+    switch (field) {
+      case 'nombre':
+        return validateRequiredName(nombre, 'El nombre');
+      case 'segundoNombre':
+        return validateOptionalName(segundoNombre, 'El segundo nombre');
+      case 'apellidoPaterno':
+        return validateRequiredName(apellidoPaterno, 'El apellido paterno');
+      case 'apellidoMaterno':
+        return validateRequiredName(apellidoMaterno, 'El apellido materno');
+      case 'fechaNacimiento':
+        return validateBirthDateAdult(fechaNacimiento);
+      case 'curp':
+        return validateCurp(curp);
+      case 'rfc':
+        return validateRfc(rfc);
+      case 'sexo':
+        return validateRequiredText(sexo, 'El sexo');
+      case 'estadoCivil':
+        return validateRequiredText(estadoCivil, 'El estado civil');
+      case 'correoElectronico':
+        return validateEmail(correoElectronico);
+      case 'password':
+        return validatePassword(password);
+      case 'confirmPassword':
+        if (confirmPassword.isEmpty) return 'Confirma tu contraseña.';
+        return password != confirmPassword
+            ? 'Las contraseñas no coinciden.'
+            : null;
+      case 'telefonoMovil':
+        return validatePhone10(telefonoMovil, required: true);
+      case 'telefonoAlternativo':
+        return validatePhone10(telefonoAlternativo, required: false);
+      case 'calle':
+        return validateRequiredText(calle, 'La calle', minLength: 3);
+      case 'numeroExterior':
+        return validateRequiredText(numeroExterior, 'El número exterior');
+      case 'codigoPostal':
+        return validateCodigoPostal(codigoPostal);
+      case 'colonia':
+        return validateRequiredText(colonia, 'La colonia');
+      case 'municipio':
+        return validateRequiredText(municipio, 'El municipio');
+      case 'estado':
+        return validateRequiredText(estado, 'El estado');
+      case 'ocupacion':
+        return validateRequiredText(ocupacion, 'La ocupación');
+      case 'empresa':
+        return validateRequiredText(empresa, 'La empresa', minLength: 2);
+      case 'ingresoMensual':
+        return validatePositiveNumber(
+          ingresoMensual,
+          'El rango de ingreso mensual',
+        );
+      default:
+        return null;
+    }
+  }
+
+  static String? validateProfileField(
+    String field, {
+    required String nombre,
+    required String segundoNombre,
+    required String apellidoPaterno,
+    required String apellidoMaterno,
+    required String correoElectronico,
+    required String telefonoMovil,
+    required String telefonoAlternativo,
+    required String ocupacion,
+    required String empresa,
+    required String ingresoMensual,
+    required String calle,
+    required String numeroExterior,
+    required String codigoPostal,
+    required String colonia,
+    required String municipio,
+    required String estado,
+  }) {
+    switch (field) {
+      case 'nombre':
+        return validateRequiredName(nombre, 'El nombre');
+      case 'segundoNombre':
+        return validateOptionalName(segundoNombre, 'El segundo nombre');
+      case 'apellidoPaterno':
+        return validateRequiredName(apellidoPaterno, 'El apellido paterno');
+      case 'apellidoMaterno':
+        return validateRequiredName(apellidoMaterno, 'El apellido materno');
+      case 'correoElectronico':
+        return validateEmail(correoElectronico);
+      case 'telefonoMovil':
+        return validatePhone10(telefonoMovil, required: true);
+      case 'telefonoAlternativo':
+        return validatePhone10(telefonoAlternativo, required: false);
+      case 'ocupacion':
+        return validateRequiredText(ocupacion, 'La ocupación');
+      case 'empresa':
+        return validateRequiredText(empresa, 'La empresa', minLength: 2);
+      case 'ingresoMensual':
+        return validatePositiveNumber(
+          ingresoMensual,
+          'El rango de ingreso mensual',
+        );
+      case 'calle':
+        return validateRequiredText(calle, 'La calle', minLength: 3);
+      case 'numeroExterior':
+        return validateRequiredText(numeroExterior, 'El número exterior');
+      case 'codigoPostal':
+        return validateCodigoPostal(codigoPostal);
+      case 'colonia':
+        return validateRequiredText(colonia, 'La colonia');
+      case 'municipio':
+        return validateRequiredText(municipio, 'El municipio');
+      case 'estado':
+        return validateRequiredText(estado, 'El estado');
+      default:
+        return null;
+    }
   }
 
   static double? parseFormattedNumber(String? raw) {

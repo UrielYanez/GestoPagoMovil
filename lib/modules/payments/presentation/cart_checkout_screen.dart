@@ -285,6 +285,27 @@ class _CartCheckoutScreenState extends State<CartCheckoutScreen> {
                               ),
                             ),
                           ],
+                          if (u.leyendaProducto != null &&
+                              u.leyendaProducto!.trim().isNotEmpty) ...[
+                            const SizedBox(height: 6),
+                            Container(
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: GpColors.accent.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: GpColors.accent.withValues(alpha: 0.45),
+                                ),
+                              ),
+                              child: Text(
+                                'Leyenda: ${u.leyendaProducto!.trim()}',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: ctx.gpForeground,
+                                ),
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 6),
                           Align(
                             alignment: Alignment.centerRight,
@@ -314,6 +335,7 @@ class _CartCheckoutScreenState extends State<CartCheckoutScreen> {
                                       DateTime.now().toIso8601String(),
                                   nombreTitular: session?.nombreCliente,
                                   correoTitular: session?.correo,
+                                  leyendaProducto: u.leyendaProducto,
                                 );
                                 ReceiptPdfService.shareTransactionPdf(tx);
                               },

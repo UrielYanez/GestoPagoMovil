@@ -45,9 +45,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _correoCtrl = TextEditingController();
   final _telMovilCtrl = TextEditingController();
   final _telAltCtrl = TextEditingController();
-  final _ocupacionCtrl = TextEditingController();
+  String _ocupacion = '';
   final _empresaCtrl = TextEditingController();
-  final _ingresoCtrl = TextEditingController();
+  String _ingresoMensualId = '';
   final _calleCtrl = TextEditingController();
   final _numExtCtrl = TextEditingController();
   final _numIntCtrl = TextEditingController();
@@ -72,9 +72,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _correoCtrl,
       _telMovilCtrl,
       _telAltCtrl,
-      _ocupacionCtrl,
       _empresaCtrl,
-      _ingresoCtrl,
       _calleCtrl,
       _numExtCtrl,
       _numIntCtrl,
@@ -101,11 +99,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _correoCtrl.text = p.correoElectronico;
       _telMovilCtrl.text = p.telefonoMovil;
       _telAltCtrl.text = p.telefonoAlternativo ?? '';
-      _ocupacionCtrl.text = p.ocupacion;
+      _ocupacion = p.ocupacion;
       _empresaCtrl.text = p.empresa;
-      _ingresoCtrl.text = GpValidators.formatThousandsInput(
-        p.ingresoMensual.toStringAsFixed(2),
-      );
+      _ingresoMensualId = GpValidators.resolveIngresoMensualId(p.ingresoMensual);
       _calleCtrl.text = p.calle;
       _numExtCtrl.text = p.numeroExterior;
       _numIntCtrl.text = p.numeroInterior ?? '';
@@ -123,39 +119,63 @@ class _ProfileScreenState extends State<ProfileScreen> {
     }
   }
 
+  String? _validateField(String field) {
+    return GpValidators.validateProfileField(
+      field,
+      nombre: _nombreCtrl.text,
+      segundoNombre: _segundoNombreCtrl.text,
+      apellidoPaterno: _apellidoPatCtrl.text,
+      apellidoMaterno: _apellidoMatCtrl.text,
+      correoElectronico: _correoCtrl.text,
+      telefonoMovil: _telMovilCtrl.text,
+      telefonoAlternativo: _telAltCtrl.text,
+      ocupacion: _ocupacion,
+      empresa: _empresaCtrl.text,
+      ingresoMensual: _ingresoMensualId,
+      calle: _calleCtrl.text,
+      numeroExterior: _numExtCtrl.text,
+      codigoPostal: _cpCtrl.text,
+      colonia: _coloniaCtrl.text,
+      municipio: _municipioCtrl.text,
+      estado: _estadoCtrl.text,
+    );
+  }
+
+  void _validateFieldLive(String field) {
+    final msg = _validateField(field);
+    setState(() {
+      if (msg != null) {
+        _errors[field] = msg;
+      } else {
+        _errors.remove(field);
+      }
+    });
+  }
+
   Future<void> _save() async {
     if (_profile == null) return;
     final errs = <String, String>{};
-    void assign(String k, String? m) {
-      if (m != null) errs[k] = m;
+    for (final f in const [
+      'nombre',
+      'segundoNombre',
+      'apellidoPaterno',
+      'apellidoMaterno',
+      'correoElectronico',
+      'telefonoMovil',
+      'telefonoAlternativo',
+      'ocupacion',
+      'empresa',
+      'ingresoMensual',
+      'calle',
+      'numeroExterior',
+      'codigoPostal',
+      'colonia',
+      'municipio',
+      'estado',
+    ]) {
+      final msg = _validateField(f);
+      if (msg != null) errs[f] = msg;
     }
-
-    assign('nombre', GpValidators.validateRequiredName(_nombreCtrl.text, 'El nombre'));
-    assign('segundoNombre',
-        GpValidators.validateOptionalName(_segundoNombreCtrl.text, 'El segundo nombre'));
-    assign('apellidoPaterno',
-        GpValidators.validateRequiredName(_apellidoPatCtrl.text, 'El apellido paterno'));
-    assign('apellidoMaterno',
-        GpValidators.validateRequiredName(_apellidoMatCtrl.text, 'El apellido materno'));
-    assign('correoElectronico', GpValidators.validateEmail(_correoCtrl.text));
-    assign('telefonoMovil',
-        GpValidators.validatePhone10(_telMovilCtrl.text, required: true));
-    assign('telefonoAlternativo',
-        GpValidators.validatePhone10(_telAltCtrl.text, required: false));
-    assign('ocupacion',
-        GpValidators.validateRequiredText(_ocupacionCtrl.text, 'La ocupación'));
-    assign('empresa',
-        GpValidators.validateRequiredText(_empresaCtrl.text, 'La empresa'));
-    assign('ingresoMensual',
-        GpValidators.validatePositiveNumber(_ingresoCtrl.text, 'El ingreso mensual'));
-    assign('calle', GpValidators.validateRequiredText(_calleCtrl.text, 'La calle'));
-    assign('numeroExterior',
-        GpValidators.validateRequiredText(_numExtCtrl.text, 'El número exterior'));
-    assign('codigoPostal', GpValidators.validateCodigoPostal(_cpCtrl.text));
-    assign('colonia', GpValidators.validateRequiredText(_coloniaCtrl.text, 'La colonia'));
-    assign('municipio',
-        GpValidators.validateRequiredText(_municipioCtrl.text, 'El municipio'));
-    assign('estado', GpValidators.validateRequiredText(_estadoCtrl.text, 'El estado'));
 
     setState(() => _errors = errs);
     if (errs.isNotEmpty) {
@@ -175,9 +195,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'correoElectronico': _correoCtrl.text.trim().toLowerCase(),
         'telefonoMovil': _telMovilCtrl.text,
         'telefonoAlternativo': _telAltCtrl.text,
-        'ocupacion': _ocupacionCtrl.text,
+        'ocupacion': _ocupacion,
         'empresa': _empresaCtrl.text,
-        'ingresoMensual': GpValidators.parseFormattedNumber(_ingresoCtrl.text) ?? 0,
+        'ingresoMensual':
+            GpValidators.parseFormattedNumber(_ingresoMensualId) ?? 0,
         'calle': _calleCtrl.text,
         'numeroExterior': _numExtCtrl.text,
         'numeroInterior': _numIntCtrl.text,
@@ -377,12 +398,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: 14),
                   TextField(
                     controller: _nombreCtrl,
+                    onChanged: (_) => _validateFieldLive('nombre'),
                     decoration: InputDecoration(
                         labelText: 'Nombre *', errorText: _errors['nombre']),
                   ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: _segundoNombreCtrl,
+                    onChanged: (_) => _validateFieldLive('segundoNombre'),
                     decoration: InputDecoration(
                         labelText: 'Segundo nombre',
                         errorText: _errors['segundoNombre']),
@@ -390,6 +413,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: _apellidoPatCtrl,
+                    onChanged: (_) => _validateFieldLive('apellidoPaterno'),
                     decoration: InputDecoration(
                         labelText: 'Apellido paterno *',
                         errorText: _errors['apellidoPaterno']),
@@ -397,6 +421,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: _apellidoMatCtrl,
+                    onChanged: (_) => _validateFieldLive('apellidoMaterno'),
                     decoration: InputDecoration(
                         labelText: 'Apellido materno *',
                         errorText: _errors['apellidoMaterno']),
@@ -404,6 +429,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   const SizedBox(height: 10),
                   TextField(
                     controller: _correoCtrl,
+                    onChanged: (_) => _validateFieldLive('correoElectronico'),
                     decoration: InputDecoration(
                         labelText: 'Correo *',
                         errorText: _errors['correoElectronico']),
@@ -416,6 +442,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       FilteringTextInputFormatter.digitsOnly,
                       LengthLimitingTextInputFormatter(10),
                     ],
+                    onChanged: (_) => _validateFieldLive('telefonoMovil'),
                     decoration: InputDecoration(
                         labelText: 'Teléfono móvil *',
                         errorText: _errors['telefonoMovil']),
@@ -428,38 +455,72 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       FilteringTextInputFormatter.digitsOnly,
                       LengthLimitingTextInputFormatter(10),
                     ],
+                    onChanged: (_) => _validateFieldLive('telefonoAlternativo'),
                     decoration: InputDecoration(
                         labelText: 'Teléfono alternativo',
                         errorText: _errors['telefonoAlternativo']),
                   ),
                   const SizedBox(height: 10),
-                  TextField(
-                    controller: _ocupacionCtrl,
+                  DropdownButtonFormField<String>(
+                    initialValue: _ocupacion.isEmpty ? null : _ocupacion,
+                    isExpanded: true,
                     decoration: InputDecoration(
-                        labelText: 'Ocupación *',
-                        errorText: _errors['ocupacion']),
+                      labelText: 'Ocupación *',
+                      errorText: _errors['ocupacion'],
+                    ),
+                    items: (_ocupacion.isNotEmpty &&
+                            !GpValidators.ocupacionOptions
+                                .any((o) => o.id == _ocupacion)
+                        ? [
+                            SelectOption(_ocupacion, _ocupacion),
+                            ...GpValidators.ocupacionOptions,
+                          ]
+                        : GpValidators.ocupacionOptions)
+                        .map(
+                          (o) => DropdownMenuItem(
+                            value: o.id,
+                            child: Text(o.label, overflow: TextOverflow.ellipsis),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      _ocupacion = v ?? '';
+                      _validateFieldLive('ocupacion');
+                    },
                   ),
                   const SizedBox(height: 10),
                   TextField(
                     controller: _empresaCtrl,
+                    onChanged: (_) => _validateFieldLive('empresa'),
                     decoration: InputDecoration(
                         labelText: 'Empresa *', errorText: _errors['empresa']),
                   ),
                   const SizedBox(height: 10),
-                  TextField(
-                    controller: _ingresoCtrl,
-                    keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
-                    inputFormatters: [ThousandsCommaInputFormatter()],
+                  DropdownButtonFormField<String>(
+                    initialValue:
+                        _ingresoMensualId.isEmpty ? null : _ingresoMensualId,
+                    isExpanded: true,
                     decoration: InputDecoration(
                       labelText: 'Ingreso mensual (MXN) *',
-                      prefixText: '\$ ',
                       errorText: _errors['ingresoMensual'],
                     ),
+                    items: GpValidators.ingresoMensualOptions
+                        .map(
+                          (o) => DropdownMenuItem(
+                            value: o.id,
+                            child: Text(o.label, overflow: TextOverflow.ellipsis),
+                          ),
+                        )
+                        .toList(),
+                    onChanged: (v) {
+                      _ingresoMensualId = v ?? '';
+                      _validateFieldLive('ingresoMensual');
+                    },
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _calleCtrl,
+                    onChanged: (_) => _validateFieldLive('calle'),
                     decoration: InputDecoration(
                         labelText: 'Calle *', errorText: _errors['calle']),
                   ),

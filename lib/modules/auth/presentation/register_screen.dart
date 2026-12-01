@@ -37,7 +37,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _curpCtrl = TextEditingController();
   final _rfcCtrl = TextEditingController();
   String _sexo = '';
-  String _nacionalidad = 'MEXICANA';
   String _estadoCivil = '';
 
   final _correoCtrl = TextEditingController();
@@ -53,11 +52,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _coloniaCtrl = TextEditingController();
   final _municipioCtrl = TextEditingController();
   final _estadoCtrl = TextEditingController();
-  String _pais = 'MEXICO';
 
-  final _ocupacionCtrl = TextEditingController();
+  String _ocupacion = '';
   final _empresaCtrl = TextEditingController();
-  final _ingresoCtrl = TextEditingController();
+  String _ingresoMensualId = '';
 
   @override
   void dispose() {
@@ -81,71 +79,98 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _coloniaCtrl,
       _municipioCtrl,
       _estadoCtrl,
-      _ocupacionCtrl,
       _empresaCtrl,
-      _ingresoCtrl,
     ]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  void _clearError(String field) {
-    if (_errors.containsKey(field)) {
-      setState(() => _errors.remove(field));
-    }
+  String? _validateField(String field) {
+    return GpValidators.validateRegisterField(
+      field,
+      nombre: _nombreCtrl.text,
+      segundoNombre: _segundoNombreCtrl.text,
+      apellidoPaterno: _apellidoPatCtrl.text,
+      apellidoMaterno: _apellidoMatCtrl.text,
+      fechaNacimiento: _fechaNacCtrl.text,
+      curp: _curpCtrl.text,
+      rfc: _rfcCtrl.text,
+      sexo: _sexo,
+      estadoCivil: _estadoCivil,
+      correoElectronico: _correoCtrl.text,
+      password: _passwordCtrl.text,
+      confirmPassword: _confirmPassCtrl.text,
+      telefonoMovil: _telMovilCtrl.text,
+      telefonoAlternativo: _telAltCtrl.text,
+      calle: _calleCtrl.text,
+      numeroExterior: _numExtCtrl.text,
+      codigoPostal: _cpCtrl.text,
+      colonia: _coloniaCtrl.text,
+      municipio: _municipioCtrl.text,
+      estado: _estadoCtrl.text,
+      ocupacion: _ocupacion,
+      empresa: _empresaCtrl.text,
+      ingresoMensual: _ingresoMensualId,
+    );
+  }
+
+  void _validateFieldLive(String field) {
+    final msg = _validateField(field);
+    setState(() {
+      if (msg != null) {
+        _errors[field] = msg;
+      } else {
+        _errors.remove(field);
+      }
+      if (field == 'password' &&
+          (_confirmPassCtrl.text.isNotEmpty ||
+              _errors.containsKey('confirmPassword'))) {
+        final confirmMsg = _validateField('confirmPassword');
+        if (confirmMsg != null) {
+          _errors['confirmPassword'] = confirmMsg;
+        } else {
+          _errors.remove('confirmPassword');
+        }
+      }
+    });
   }
 
   Map<String, String> _validateCurrentStep() {
-    final errs = <String, String>{};
-    void assign(String k, String? m) {
-      if (m != null) errs[k] = m;
-    }
+    final stepFields = switch (_step) {
+      1 => [
+          'nombre',
+          'segundoNombre',
+          'apellidoPaterno',
+          'apellidoMaterno',
+          'fechaNacimiento',
+          'curp',
+          'rfc',
+          'sexo',
+          'estadoCivil',
+        ],
+      2 => [
+          'correoElectronico',
+          'telefonoMovil',
+          'telefonoAlternativo',
+          'password',
+          'confirmPassword',
+        ],
+      3 => [
+          'calle',
+          'numeroExterior',
+          'codigoPostal',
+          'colonia',
+          'municipio',
+          'estado',
+        ],
+      _ => ['ocupacion', 'empresa', 'ingresoMensual'],
+    };
 
-    if (_step == 1) {
-      assign('nombre', GpValidators.validateRequiredName(_nombreCtrl.text, 'El nombre'));
-      assign('segundoNombre',
-          GpValidators.validateOptionalName(_segundoNombreCtrl.text, 'El segundo nombre'));
-      assign('apellidoPaterno',
-          GpValidators.validateRequiredName(_apellidoPatCtrl.text, 'El apellido paterno'));
-      assign('apellidoMaterno',
-          GpValidators.validateRequiredName(_apellidoMatCtrl.text, 'El apellido materno'));
-      assign('fechaNacimiento',
-          GpValidators.validateBirthDateAdult(_fechaNacCtrl.text));
-      assign('curp', GpValidators.validateCurp(_curpCtrl.text));
-      assign('rfc', GpValidators.validateRfc(_rfcCtrl.text));
-      assign('sexo', GpValidators.validateRequiredText(_sexo, 'El sexo'));
-      assign('nacionalidad',
-          GpValidators.validateRequiredText(_nacionalidad, 'La nacionalidad'));
-      assign('estadoCivil',
-          GpValidators.validateRequiredText(_estadoCivil, 'El estado civil'));
-    } else if (_step == 2) {
-      assign('correoElectronico', GpValidators.validateEmail(_correoCtrl.text));
-      assign('telefonoMovil',
-          GpValidators.validatePhone10(_telMovilCtrl.text, required: true));
-      assign('telefonoAlternativo',
-          GpValidators.validatePhone10(_telAltCtrl.text, required: false));
-      assign('password', GpValidators.validatePassword(_passwordCtrl.text));
-      if (_passwordCtrl.text != _confirmPassCtrl.text) {
-        errs['confirmPassword'] = 'Las contraseñas no coinciden.';
-      }
-    } else if (_step == 3) {
-      assign('calle', GpValidators.validateRequiredText(_calleCtrl.text, 'La calle'));
-      assign('numeroExterior',
-          GpValidators.validateRequiredText(_numExtCtrl.text, 'El número exterior'));
-      assign('codigoPostal', GpValidators.validateCodigoPostal(_cpCtrl.text));
-      assign('colonia', GpValidators.validateRequiredText(_coloniaCtrl.text, 'La colonia'));
-      assign('municipio',
-          GpValidators.validateRequiredText(_municipioCtrl.text, 'El municipio'));
-      assign('estado', GpValidators.validateRequiredText(_estadoCtrl.text, 'El estado'));
-      assign('pais', GpValidators.validateRequiredText(_pais, 'El país'));
-    } else {
-      assign('ocupacion',
-          GpValidators.validateRequiredText(_ocupacionCtrl.text, 'La ocupación'));
-      assign('empresa',
-          GpValidators.validateRequiredText(_empresaCtrl.text, 'La empresa'));
-      assign('ingresoMensual',
-          GpValidators.validatePositiveNumber(_ingresoCtrl.text, 'El ingreso mensual'));
+    final errs = <String, String>{};
+    for (final f in stepFields) {
+      final msg = _validateField(f);
+      if (msg != null) errs[f] = msg;
     }
     return errs;
   }
@@ -189,7 +214,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         'curp': _curpCtrl.text.toUpperCase(),
         'rfc': _rfcCtrl.text.toUpperCase(),
         'sexo': _sexo,
-        'nacionalidad': _nacionalidad,
+        'nacionalidad': 'MEXICANA',
         'estadoCivil': _estadoCivil,
         'correoElectronico': _correoCtrl.text.trim().toLowerCase(),
         'password': _passwordCtrl.text,
@@ -202,10 +227,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
         'colonia': _coloniaCtrl.text,
         'municipio': _municipioCtrl.text,
         'estado': _estadoCtrl.text,
-        'pais': _pais,
-        'ocupacion': _ocupacionCtrl.text,
+        'pais': 'MEXICO',
+        'ocupacion': _ocupacion,
         'empresa': _empresaCtrl.text,
-        'ingresoMensual': GpValidators.parseFormattedNumber(_ingresoCtrl.text) ?? 0,
+        'ingresoMensual': GpValidators.parseFormattedNumber(_ingresoMensualId) ?? 0,
       });
 
       await context.read<AuthApi>().registerClient(payload);
@@ -242,7 +267,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (picked != null) {
       _fechaNacCtrl.text =
           '${picked.year}-${picked.month.toString().padLeft(2, '0')}-${picked.day.toString().padLeft(2, '0')}';
-      _clearError('fechaNacimiento');
+      _validateFieldLive('fechaNacimiento');
     }
   }
 
@@ -364,7 +389,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       children: [
         TextField(
           controller: _nombreCtrl,
-          onChanged: (_) => _clearError('nombre'),
+          onChanged: (_) => _validateFieldLive('nombre'),
           decoration: InputDecoration(
             labelText: 'Nombre *',
             errorText: _errors['nombre'],
@@ -373,7 +398,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         const SizedBox(height: 12),
         TextField(
           controller: _segundoNombreCtrl,
-          onChanged: (_) => _clearError('segundoNombre'),
+          onChanged: (_) => _validateFieldLive('segundoNombre'),
           decoration: InputDecoration(
             labelText: 'Segundo nombre (opcional)',
             errorText: _errors['segundoNombre'],
@@ -382,7 +407,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         const SizedBox(height: 12),
         TextField(
           controller: _apellidoPatCtrl,
-          onChanged: (_) => _clearError('apellidoPaterno'),
+          onChanged: (_) => _validateFieldLive('apellidoPaterno'),
           decoration: InputDecoration(
             labelText: 'Apellido paterno *',
             errorText: _errors['apellidoPaterno'],
@@ -391,7 +416,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         const SizedBox(height: 12),
         TextField(
           controller: _apellidoMatCtrl,
-          onChanged: (_) => _clearError('apellidoMaterno'),
+          onChanged: (_) => _validateFieldLive('apellidoMaterno'),
           decoration: InputDecoration(
             labelText: 'Apellido materno *',
             errorText: _errors['apellidoMaterno'],
@@ -414,7 +439,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           controller: _curpCtrl,
           textCapitalization: TextCapitalization.characters,
           inputFormatters: [LengthLimitingTextInputFormatter(18)],
-          onChanged: (_) => _clearError('curp'),
+          onChanged: (_) => _validateFieldLive('curp'),
           decoration: InputDecoration(
             labelText: 'CURP (18 caracteres) *',
             errorText: _errors['curp'],
@@ -425,7 +450,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           controller: _rfcCtrl,
           textCapitalization: TextCapitalization.characters,
           inputFormatters: [LengthLimitingTextInputFormatter(13)],
-          onChanged: (_) => _clearError('rfc'),
+          onChanged: (_) => _validateFieldLive('rfc'),
           decoration: InputDecoration(
             labelText: 'RFC *',
             errorText: _errors['rfc'],
@@ -442,21 +467,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
               .map((o) => DropdownMenuItem(value: o.id, child: Text(o.label)))
               .toList(),
           onChanged: (v) {
-            setState(() => _sexo = v ?? '');
-            _clearError('sexo');
+            _sexo = v ?? '';
+            _validateFieldLive('sexo');
           },
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: _nacionalidad,
-          decoration: InputDecoration(
-            labelText: 'Nacionalidad *',
-            errorText: _errors['nacionalidad'],
-          ),
-          items: GpValidators.nacionalidadOptions
-              .map((o) => DropdownMenuItem(value: o.id, child: Text(o.label)))
-              .toList(),
-          onChanged: (v) => setState(() => _nacionalidad = v ?? 'MEXICANA'),
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
@@ -469,8 +482,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
               .map((o) => DropdownMenuItem(value: o.id, child: Text(o.label)))
               .toList(),
           onChanged: (v) {
-            setState(() => _estadoCivil = v ?? '');
-            _clearError('estadoCivil');
+            _estadoCivil = v ?? '';
+            _validateFieldLive('estadoCivil');
           },
         ),
       ],
@@ -484,7 +497,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         TextField(
           controller: _correoCtrl,
           keyboardType: TextInputType.emailAddress,
-          onChanged: (_) => _clearError('correoElectronico'),
+          onChanged: (_) => _validateFieldLive('correoElectronico'),
           decoration: InputDecoration(
             labelText: 'Correo electrónico *',
             errorText: _errors['correoElectronico'],
@@ -498,7 +511,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             FilteringTextInputFormatter.digitsOnly,
             LengthLimitingTextInputFormatter(10),
           ],
-          onChanged: (_) => _clearError('telefonoMovil'),
+          onChanged: (_) => _validateFieldLive('telefonoMovil'),
           decoration: InputDecoration(
             labelText: 'Teléfono móvil (10 dígitos) *',
             errorText: _errors['telefonoMovil'],
@@ -512,7 +525,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             FilteringTextInputFormatter.digitsOnly,
             LengthLimitingTextInputFormatter(10),
           ],
-          onChanged: (_) => _clearError('telefonoAlternativo'),
+          onChanged: (_) => _validateFieldLive('telefonoAlternativo'),
           decoration: InputDecoration(
             labelText: 'Teléfono alternativo (opcional)',
             errorText: _errors['telefonoAlternativo'],
@@ -523,10 +536,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           controller: _passwordCtrl,
           label: 'Contraseña *',
           errorText: _errors['password'],
-          onChanged: (_) {
-            _clearError('password');
-            setState(() {});
-          },
+          onChanged: (_) => _validateFieldLive('password'),
         ),
         const SizedBox(height: 10),
         ...checklist.map(
@@ -556,7 +566,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           controller: _confirmPassCtrl,
           label: 'Confirmar contraseña *',
           errorText: _errors['confirmPassword'],
-          onChanged: (_) => _clearError('confirmPassword'),
+          onChanged: (_) => _validateFieldLive('confirmPassword'),
         ),
       ],
     );
@@ -567,7 +577,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       children: [
         TextField(
           controller: _calleCtrl,
-          onChanged: (_) => _clearError('calle'),
+          onChanged: (_) => _validateFieldLive('calle'),
           decoration: InputDecoration(
             labelText: 'Calle *',
             errorText: _errors['calle'],
@@ -575,11 +585,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
         ),
         const SizedBox(height: 12),
         Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
               child: TextField(
                 controller: _numExtCtrl,
-                onChanged: (_) => _clearError('numeroExterior'),
+                onChanged: (_) => _validateFieldLive('numeroExterior'),
                 decoration: InputDecoration(
                   labelText: 'No. Ext. *',
                   errorText: _errors['numeroExterior'],
@@ -606,23 +617,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
           municipioError: _errors['municipio'],
           estadoError: _errors['estado'],
           onChanged: () {
-            _clearError('codigoPostal');
-            _clearError('colonia');
-            _clearError('municipio');
-            _clearError('estado');
+            _validateFieldLive('codigoPostal');
+            if (_coloniaCtrl.text.isNotEmpty || _errors.containsKey('colonia')) {
+              _validateFieldLive('colonia');
+            }
+            if (_municipioCtrl.text.isNotEmpty ||
+                _errors.containsKey('municipio')) {
+              _validateFieldLive('municipio');
+            }
+            if (_estadoCtrl.text.isNotEmpty || _errors.containsKey('estado')) {
+              _validateFieldLive('estado');
+            }
           },
-        ),
-        const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
-          initialValue: _pais,
-          decoration: InputDecoration(
-            labelText: 'País *',
-            errorText: _errors['pais'],
-          ),
-          items: GpValidators.paisOptions
-              .map((o) => DropdownMenuItem(value: o.id, child: Text(o.label)))
-              .toList(),
-          onChanged: (v) => setState(() => _pais = v ?? 'MEXICO'),
         ),
       ],
     );
@@ -631,35 +637,55 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget _buildStep4() {
     return Column(
       children: [
-        TextField(
-          controller: _ocupacionCtrl,
-          onChanged: (_) => _clearError('ocupacion'),
+        DropdownButtonFormField<String>(
+          initialValue: _ocupacion.isEmpty ? null : _ocupacion,
+          isExpanded: true,
           decoration: InputDecoration(
             labelText: 'Ocupación *',
             errorText: _errors['ocupacion'],
           ),
+          items: GpValidators.ocupacionOptions
+              .map(
+                (o) => DropdownMenuItem(
+                  value: o.id,
+                  child: Text(o.label, overflow: TextOverflow.ellipsis),
+                ),
+              )
+              .toList(),
+          onChanged: (v) {
+            _ocupacion = v ?? '';
+            _validateFieldLive('ocupacion');
+          },
         ),
         const SizedBox(height: 12),
         TextField(
           controller: _empresaCtrl,
-          onChanged: (_) => _clearError('empresa'),
+          onChanged: (_) => _validateFieldLive('empresa'),
           decoration: InputDecoration(
-            labelText: 'Empresa *',
+            labelText: 'Empresa o negocio *',
             errorText: _errors['empresa'],
           ),
         ),
         const SizedBox(height: 12),
-        TextField(
-          controller: _ingresoCtrl,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          inputFormatters: [ThousandsCommaInputFormatter()],
-          onChanged: (_) => _clearError('ingresoMensual'),
+        DropdownButtonFormField<String>(
+          initialValue: _ingresoMensualId.isEmpty ? null : _ingresoMensualId,
+          isExpanded: true,
           decoration: InputDecoration(
-            labelText: 'Ingreso mensual (MXN) *',
-            hintText: 'Ej. 15,000.00',
-            prefixText: '\$ ',
+            labelText: 'Ingreso mensual neto (MXN) *',
             errorText: _errors['ingresoMensual'],
           ),
+          items: GpValidators.ingresoMensualOptions
+              .map(
+                (o) => DropdownMenuItem(
+                  value: o.id,
+                  child: Text(o.label, overflow: TextOverflow.ellipsis),
+                ),
+              )
+              .toList(),
+          onChanged: (v) {
+            _ingresoMensualId = v ?? '';
+            _validateFieldLive('ingresoMensual');
+          },
         ),
       ],
     );

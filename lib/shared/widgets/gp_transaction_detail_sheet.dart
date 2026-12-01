@@ -208,6 +208,41 @@ class _TransactionDetailContentState extends State<_TransactionDetailContent> {
                 ],
               ),
             ),
+            if (tx.leyendaProducto != null &&
+                tx.leyendaProducto!.trim().isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: GpColors.accent.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: GpColors.accent.withValues(alpha: 0.5),
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'LEYENDA E INSTRUCCIONES DEL PRODUCTO',
+                      style: TextStyle(
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w800,
+                        color: context.gpForeground,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      tx.leyendaProducto!.trim(),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: context.gpForeground,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const SizedBox(height: 16),
             if (tx.estadoTransaccion == 'PENDIENTE_CONCILIACION' &&
                 widget.onConciliate != null) ...[

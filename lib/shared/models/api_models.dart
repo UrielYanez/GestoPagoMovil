@@ -428,6 +428,7 @@ class ComprobantePagoModel {
   final String fechaTransaccion;
   final String? correoTitular;
   final String? nombreTitular;
+  final String? leyendaProducto;
 
   const ComprobantePagoModel({
     required this.transaccionId,
@@ -452,6 +453,7 @@ class ComprobantePagoModel {
     required this.fechaTransaccion,
     this.correoTitular,
     this.nombreTitular,
+    this.leyendaProducto,
   });
 
   factory ComprobantePagoModel.fromJson(Map<String, dynamic> json) {
@@ -478,6 +480,7 @@ class ComprobantePagoModel {
       fechaTransaccion: _parseDateString(json['fechaTransaccion']),
       correoTitular: json['correoTitular']?.toString(),
       nombreTitular: json['nombreTitular']?.toString(),
+      leyendaProducto: json['leyendaProducto']?.toString(),
     );
   }
 }
@@ -494,6 +497,7 @@ class ResultadoItemCarritoModel {
   final String? pinGiftCard;
   final String mensaje;
   final bool reembolsado;
+  final String? leyendaProducto;
 
   const ResultadoItemCarritoModel({
     required this.idProducto,
@@ -507,6 +511,7 @@ class ResultadoItemCarritoModel {
     this.pinGiftCard,
     required this.mensaje,
     required this.reembolsado,
+    this.leyendaProducto,
   });
 
   factory ResultadoItemCarritoModel.fromJson(Map<String, dynamic> json) {
@@ -522,6 +527,7 @@ class ResultadoItemCarritoModel {
       pinGiftCard: json['pinGiftCard']?.toString(),
       mensaje: json['mensaje']?.toString() ?? '',
       reembolsado: json['reembolsado'] == true,
+      leyendaProducto: json['leyendaProducto']?.toString(),
     );
   }
 }
